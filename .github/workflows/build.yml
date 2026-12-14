@@ -1,0 +1,73 @@
+name: Build
+
+on: [push, pull_request, workflow_dispatch]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y jq zstd unzip
+      - name: Get Rack SDK
+        run: |
+          curl -L -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-lin-x64.zip
+          unzip -q sdk.zip -d "$HOME"
+      - name: Build
+        run: make RACK_DIR="$HOME/Rack-SDK" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lin-x64
+          path: dist/*.vcvplugin
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: make tar unzip zip zstd mingw-w64-x86_64-gcc mingw-w64-x86_64-jq
+      - name: Get Rack SDK
+        run: |
+          curl -L -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-win-x64.zip
+          unzip -q sdk.zip -d "$HOME"
+      - name: Build
+        run: make RACK_DIR="$HOME/Rack-SDK" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-x64
+          path: dist/*.vcvplugin
+
+  mac:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac-x64
+            target: x86_64-apple-darwin
+          - name: mac-arm64
+            target: arm64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install jq zstd
+      - name: Get Rack SDK
+        run: |
+          curl -L -o sdk.zip "https://vcvrack.com/downloads/Rack-SDK-latest-mac-x64+arm64.zip"
+          unzip -q sdk.zip -d "$HOME"
+      - name: Build
+        run: make RACK_DIR="$HOME/Rack-SDK" CROSS_COMPILE=${{ matrix.target }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*.vcvplugin

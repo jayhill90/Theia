@@ -1,0 +1,286 @@
+#pragma once
+#include "plugin.hpp"
+#include <atomic>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+/*
+Theia core.
+
+Video is not carried on Rack cables as samples (that would need a multi-MHz
+engine). Instead every Theia module is a node in a shader graph. A cable
+between two Theia modules means "this signal, evaluated at every pixel".
+The Output module walks the cable graph, generates one GLSL fragment shader
+for the whole patch and runs it on the GPU once per video frame.
+
+Cables from ordinary Rack modules (LFOs, envelopes, audio) into Theia inputs
+are sampled at audio rate and laid out down the frame, one frame's worth of
+samples from top to bottom. An LFO therefore changes a whole frame, and an
+audio-rate signal draws horizontal bars, as it does on analog hardware.
+
+Signal level convention: 0..1 is black..white. Rack voltages map 5 V -> 1.0.
+*/
+
+namespace theia {
+
+static const int CV_ROWS = 64;      // max CV inputs per patch
+static const int CV_COLS = 512;     // vertical resolution of CV signals
+static const int TAP_SIZE = 8192;   // audio history per tapped input (power of 2)
+static const int PROBE_N = 64;      // samples per frame of the voltage scan on video outputs
+static const int PROBE_MAX = 64;    // max probed outputs per patch
+static const float H_ACTIVE = 0.84f;   // active fraction of a scanline
+static const float V_ACTIVE = 0.914f;  // active fraction of a frame (480/525)
+
+struct VideoFormat {
+	const char* name;
+	int w, h;
+	double fps;
+};
+const std::vector<VideoFormat>& formats();
+
+struct FrameInfo {
+	int64_t frame = 0;   // video frame index
+	double fps = 60.0;
+	int w = 1280, h = 720;
+	double totalLines = 788.0;
+	double lineRate = 47280.0; // Hz
+};
+
+/** Implemented by the Sync module. The first one in the patch sets the format. */
+struct SyncSource {
+	virtual ~SyncSource() {}
+	virtual int formatIndex() = 0;
+};
+
+struct Builder;
+
+struct CvTap {
+	float buf[TAP_SIZE];
+	std::atomic<uint32_t> pos{0};
+};
+
+struct TheiaModule : engine::Module {
+	std::unique_ptr<CvTap[]> taps;
+	/** Bit i set: input i is fed by a non-video cable and must be recorded. Set by the shader compiler. */
+	std::atomic<uint32_t> tapMask{0};
+	/** Engine frame of the most recent tap write. */
+	std::atomic<int64_t> tapFrame{0};
+
+	/** Bit i set: input i is fed by another Theia video node. Set by the shader compiler. */
+	std::atomic<uint32_t> videoMask{0};
+	/** Bit o set: output o has a voltage scan in `probe`. */
+	std::atomic<uint32_t> probeMask{0};
+	std::atomic<float> probeFps{60.f};
+	/** Per output, PROBE_N samples of the signal along the frame diagonal, written by the renderer. */
+	std::unique_ptr<float[]> probe;
+
+	/** Call at the end of the constructor, after config(). */
+	void initTaps() {
+		taps.reset(new CvTap[inputs.size() ? inputs.size() : 1]());
+		probe.reset(new float[(outputs.size() ? outputs.size() : 1) * PROBE_N]());
+	}
+
+	/** Voltage of an input as CV: 0 when the cable carries video from another Theia module. */
+	float cvVoltage(int i) {
+		if ((videoMask.load(std::memory_order_relaxed) >> i) & 1)
+			return 0.f;
+		return inputs[i].getVoltage();
+	}
+
+	/** Put an audio-rate picture of each video output on its port: the signal scanned
+	corner to corner once per frame, 5 V = white. Lights the cables and feeds scopes and audio modules. */
+	void probeOutputs(const ProcessArgs& args) {
+		uint32_t m = probeMask.load(std::memory_order_relaxed);
+		if (!m)
+			return;
+		double ph = (double) args.frame * (double) args.sampleTime * (double) probeFps.load(std::memory_order_relaxed);
+		ph -= std::floor(ph);
+		float x = (float) ph * (PROBE_N - 1);
+		int i0 = (int) x;
+		if (i0 > PROBE_N - 2)
+			i0 = PROBE_N - 2;
+		float fr = x - i0;
+		for (int o = 0; m && o < (int) outputs.size(); o++, m >>= 1) {
+			if (m & 1) {
+				const float* d = &probe[o * PROBE_N];
+				outputs[o].setVoltage(5.f * (d[i0] + (d[i0 + 1] - d[i0]) * fr));
+			}
+		}
+	}
+
+	void tapInputs(const ProcessArgs& args) {
+		uint32_t m = tapMask.load(std::memory_order_relaxed);
+		if (!m)
+			return;
+		for (int i = 0; m; i++, m >>= 1) {
+			if (m & 1) {
+				CvTap& t = taps[i];
+				uint32_t p = t.pos.load(std::memory_order_relaxed);
+				t.buf[p & (TAP_SIZE - 1)] = inputs[i].getVoltage();
+				t.pos.store(p + 1, std::memory_order_relaxed);
+			}
+		}
+		tapFrame.store(args.frame, std::memory_order_relaxed);
+	}
+
+	void process(const ProcessArgs& args) override {
+		tapInputs(args);
+		probeOutputs(args);
+	}
+
+	/** Return a GLSL float expression for the given output at pixel `p`. UI thread. */
+	virtual std::string emit(Builder& b, int outputId) {
+		return "0.0";
+	}
+	/** Called on the UI thread once per rendered video frame, before uniforms are read. */
+	virtual void frame(const FrameInfo& fi) {}
+
+	/** Modules that keep their own picture memory return true. The renderer then gives them a
+	texture (`bufferTex`, the state from the previous frame) and redraws it every frame with emitBuffer(). */
+	virtual bool hasBuffer() {
+		return false;
+	}
+	/** GLSL vec3 expression for the buffer's new contents at pixel `p`. */
+	virtual std::string emitBuffer(Builder& b) {
+		return "vec3(0.0)";
+	}
+	unsigned bufferTex = 0;
+};
+
+struct Source {
+	engine::Module* module = NULL;
+	int outputId = -1;
+};
+
+/** Snapshot of the engine's cable graph. */
+struct Graph {
+	std::map<std::pair<int64_t, int>, Source> bySink;
+	std::vector<TheiaModule*> theiaModules;
+	SyncSource* sync = NULL;
+	uint64_t signature = 0;
+
+	void scan();
+	Source source(engine::Module* m, int inputId) const {
+		auto it = bySink.find(std::make_pair(m->id, inputId));
+		if (it == bySink.end())
+			return Source();
+		return it->second;
+	}
+};
+
+struct UniformBinding {
+	std::string name;
+	std::function<float()> get;
+	int loc = -1;
+};
+
+struct SamplerBinding {
+	std::string name;
+	std::function<unsigned()> get;
+	int loc = -1;
+};
+
+struct CvSlot {
+	TheiaModule* module;
+	int inputId;
+};
+
+/** Generates the fragment shader. One instance per compile. */
+struct Builder {
+	struct Scope {
+		std::string code;
+		std::map<std::string, std::string> memo;
+	};
+
+	const Graph* graph = NULL;
+	std::string uniformDecl;
+	std::string funcDecl;
+	std::vector<Scope> scopes;
+	std::set<std::pair<int64_t, int>> inProgress;
+	std::map<std::pair<int64_t, int>, std::string> paramUniforms;
+	std::vector<UniformBinding> uniforms;
+	std::vector<SamplerBinding> samplers;
+	std::vector<CvSlot> cvSlots;
+	std::set<TheiaModule*> modules;
+	int counter = 0;
+
+	Builder() {
+		scopes.push_back(Scope());
+	}
+
+	bool isConnected(TheiaModule* m, int inputId) const;
+	/** True if the input is fed by another Theia video node. */
+	bool isVideo(TheiaModule* m, int inputId) const;
+	/** Expression for an input: upstream video node, CV texture lookup, or `dflt`. */
+	std::string in(TheiaModule* m, int inputId, const std::string& dflt = "0.0");
+	/** Memoized evaluation of a node output in the current scope. */
+	std::string out(TheiaModule* m, int outputId);
+	/** New float uniform fed by `get` every frame. */
+	std::string uni(std::function<float()> get);
+	/** Uniform bound to a module parameter. */
+	std::string par(TheiaModule* m, int paramId);
+	/** New sampler2D uniform; `get` returns a GL texture name. */
+	std::string sampler(std::function<unsigned()> get);
+	/** Append raw GLSL statements to the current scope. */
+	void raw(const std::string& code) {
+		scopes.back().code += code;
+	}
+	/** Declare a temporary in the current scope and return its name. */
+	std::string tmp(const std::string& expr, const std::string& type = "float");
+	/** A temporary shared between a module's outputs within the current scope. */
+	std::string shared(TheiaModule* m, const std::string& tag, const std::string& type, std::function<std::string()> make);
+	/** Wrap everything upstream of an input into `float f(vec2 p)` so it can be sampled at other positions. */
+	std::string func(TheiaModule* m, int inputId);
+	/** Assemble the final fragment shader given the three channel expressions. */
+	std::string fragment(const std::string& r, const std::string& g, const std::string& b);
+	/** Shader that evaluates the given signals along the frame diagonal: one column per signal, PROBE_N rows. */
+	std::string probeFragment(const std::vector<std::string>& exprs);
+	/** Shader that redraws a module's own picture buffer. */
+	std::string bufferFragment(const std::string& rgb);
+};
+
+/** Free-running / synced oscillator phase bookkeeping, in double precision on the CPU. */
+struct PhaseCore {
+	double acc = 0.0;
+	int64_t last = -1;
+	float ph0 = 0.f, cf = 0.f, c = 0.f;
+
+	/** mode: 0 free, 1 vertical (frame) sync, 2 horizontal (line) sync */
+	void advance(double f, const FrameInfo& fi, int mode) {
+		if (last >= 0 && fi.frame != last) {
+			acc += f * double(fi.frame - last) / fi.fps;
+			acc -= std::floor(acc);
+		}
+		last = fi.frame;
+		double cpl = f / fi.lineRate;
+		c = (float) cpl;
+		if (mode == 0) {
+			ph0 = (float) acc;
+			cf = (float)(cpl - std::floor(cpl));
+		}
+		else if (mode == 1) {
+			ph0 = 0.f;
+			cf = (float)(cpl - std::floor(cpl));
+		}
+		else {
+			ph0 = 0.f;
+			cf = 0.f;
+		}
+	}
+
+	/** GLSL phase expression in 0..1. `pm` is an extra phase offset expression in cycles. */
+	std::string glsl(Builder& b, const std::string& pm) {
+		std::string u0 = b.uni([this]() { return ph0; });
+		std::string u1 = b.uni([this]() { return cf; });
+		std::string u2 = b.uni([this]() { return c; });
+		return "fract(" + u0 + " + fract(" + u1 + " * floor(p.y * uRes.y)) + " + u2 + " * p.x * uHAct + " + pm + ")";
+	}
+};
+
+extern const char* VERTEX_SHADER;
+
+} // namespace theia

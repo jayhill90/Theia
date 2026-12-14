@@ -1,0 +1,1009 @@
+#include "Theia.hpp"
+#include "Widgets.hpp"
+#include "Recorder.hpp"
+#include <osdialog.h>
+
+using namespace theia;
+
+#if defined THEIA_SYPHON
+extern "C" {
+void* theiaSyphonCreate(const char* name);
+void theiaSyphonPublish(void* server, unsigned tex, int w, int h);
+void theiaSyphonDestroy(void* server);
+}
+#endif
+
+// ---------------------------------------------------------------- module
+
+struct TheiaOutput : TheiaModule {
+	enum ParamId { WINDOW_PARAM, FULL_PARAM, REC_PARAM, SYPHON_PARAM, PARAMS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, L_INPUT, RIGHT_INPUT, INPUTS_LEN };
+	enum OutputId { OUTPUTS_LEN };
+	enum LightId { WINDOW_LIGHT, FULL_LIGHT, REC_LIGHT, SYPHON_LIGHT, LIGHTS_LEN };
+
+	AudioRing audioRing;
+	std::atomic<bool> audioOn{false};
+
+	// settings, UI thread
+	int monitor = 0;
+	int codec = Recorder::H264;
+	bool vsync = false;
+	std::string ffmpegPath;
+	std::string recordDir;
+
+	TheiaOutput() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configSwitch(WINDOW_PARAM, 0.f, 1.f, 0.f, "Output window", {"Closed", "Open"});
+		configSwitch(FULL_PARAM, 0.f, 1.f, 0.f, "Fullscreen (F or Esc in the output window)", {"Off", "On"});
+		configSwitch(REC_PARAM, 0.f, 1.f, 0.f, "Record to file", {"Stopped", "Recording"});
+		configSwitch(SYPHON_PARAM, 0.f, 1.f, 0.f, "Syphon server (macOS)", {"Off", "On"});
+		configInput(R_INPUT, "Red (alone: monochrome)");
+		configInput(G_INPUT, "Green");
+		configInput(B_INPUT, "Blue");
+		configInput(L_INPUT, "Audio left (recorded)");
+		configInput(RIGHT_INPUT, "Audio right (recorded)");
+		initTaps();
+	}
+
+	void process(const ProcessArgs& args) override {
+		tapInputs(args);
+		if (audioOn.load(std::memory_order_relaxed) && !audioRing.full()) {
+			dsp::Frame<2> f;
+			f.samples[0] = inputs[L_INPUT].getVoltage() * 0.1f;
+			f.samples[1] = inputs[RIGHT_INPUT].isConnected() ? inputs[RIGHT_INPUT].getVoltage() * 0.1f : f.samples[0];
+			audioRing.push(f);
+		}
+		lights[WINDOW_LIGHT].setBrightness(params[WINDOW_PARAM].getValue());
+		lights[FULL_LIGHT].setBrightness(params[FULL_PARAM].getValue());
+		lights[REC_LIGHT].setBrightness(params[REC_PARAM].getValue());
+		lights[SYPHON_LIGHT].setBrightness(params[SYPHON_PARAM].getValue());
+	}
+
+	void paramsFromJson(json_t* rootJ) override {
+		Module::paramsFromJson(rootJ);
+		// never start recording just because a patch was opened
+		params[REC_PARAM].setValue(0.f);
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "monitor", json_integer(monitor));
+		json_object_set_new(rootJ, "codec", json_integer(codec));
+		json_object_set_new(rootJ, "vsync", json_boolean(vsync));
+		json_object_set_new(rootJ, "ffmpegPath", json_string(ffmpegPath.c_str()));
+		json_object_set_new(rootJ, "recordDir", json_string(recordDir.c_str()));
+		return rootJ;
+	}
+
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j;
+		if ((j = json_object_get(rootJ, "monitor")))
+			monitor = json_integer_value(j);
+		if ((j = json_object_get(rootJ, "codec")))
+			codec = clamp((int) json_integer_value(j), 0, (int) Recorder::NUM_CODECS - 1);
+		if ((j = json_object_get(rootJ, "vsync")))
+			vsync = json_boolean_value(j);
+		if ((j = json_object_get(rootJ, "ffmpegPath")))
+			ffmpegPath = json_string_value(j);
+		if ((j = json_object_get(rootJ, "recordDir")))
+			recordDir = json_string_value(j);
+	}
+};
+
+// ---------------------------------------------------------------- GL helpers
+
+/** Saves and restores the GL state Rack and NanoVG rely on around our raw GL work. */
+struct GLStateGuard {
+	GLint fbo = 0, prog = 0, activeTex = 0;
+	GLStateGuard() {
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+		glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTex);
+		glPushAttrib(GL_ALL_ATTRIB_BITS);
+		glPushClientAttrib(GL_CLIENT_ALL_ATTRIB_BITS);
+	}
+	~GLStateGuard() {
+		glPopClientAttrib();
+		glPopAttrib();
+		glUseProgram(prog);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glActiveTexture(activeTex);
+	}
+};
+
+static GLuint compileShader(GLenum type, const std::string& src, std::string& log) {
+	GLuint s = glCreateShader(type);
+	const char* c = src.c_str();
+	glShaderSource(s, 1, &c, NULL);
+	glCompileShader(s);
+	GLint ok = 0;
+	glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+	if (!ok) {
+		char buf[4096];
+		GLsizei n = 0;
+		glGetShaderInfoLog(s, sizeof(buf), &n, buf);
+		log.assign(buf, n);
+		glDeleteShader(s);
+		return 0;
+	}
+	return s;
+}
+
+static GLuint linkProgram(const std::string& vsSrc, const std::string& fsSrc, std::string& log) {
+	GLuint vs = compileShader(GL_VERTEX_SHADER, vsSrc, log);
+	if (!vs)
+		return 0;
+	GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSrc, log);
+	if (!fs) {
+		glDeleteShader(vs);
+		return 0;
+	}
+	GLuint p = glCreateProgram();
+	glAttachShader(p, vs);
+	glAttachShader(p, fs);
+	glLinkProgram(p);
+	glDeleteShader(vs);
+	glDeleteShader(fs);
+	GLint ok = 0;
+	glGetProgramiv(p, GL_LINK_STATUS, &ok);
+	if (!ok) {
+		char buf[4096];
+		GLsizei n = 0;
+		glGetProgramInfoLog(p, sizeof(buf), &n, buf);
+		log.assign(buf, n);
+		glDeleteProgram(p);
+		return 0;
+	}
+	return p;
+}
+
+static void drawQuad(float sx, float sy) {
+	glBegin(GL_QUADS);
+	glTexCoord2f(0.f, 0.f);
+	glVertex2f(-sx, -sy);
+	glTexCoord2f(1.f, 0.f);
+	glVertex2f(sx, -sy);
+	glTexCoord2f(1.f, 1.f);
+	glVertex2f(sx, sy);
+	glTexCoord2f(0.f, 1.f);
+	glVertex2f(-sx, sy);
+	glEnd();
+}
+
+// ---------------------------------------------------------------- renderer
+
+/** One compiled shader with the bindings it needs each frame. */
+struct Pass {
+	GLuint prog = 0;
+	std::vector<UniformBinding> uniforms;
+	std::vector<SamplerBinding> samplers;
+	GLint locRes = -1, locHAct = -1, locCv = -1, locPrev = -1, locN = -1;
+
+	bool build(const std::string& fs, const Builder& b, const char* what) {
+		destroy();
+		std::string log;
+		prog = linkProgram(VERTEX_SHADER, fs, log);
+		if (!prog) {
+			WARN("Theia: %s shader failed to build:\n%s\n---- source ----\n%s", what, log.c_str(), fs.c_str());
+			return false;
+		}
+		uniforms = b.uniforms;
+		samplers = b.samplers;
+		for (UniformBinding& u : uniforms)
+			u.loc = glGetUniformLocation(prog, u.name.c_str());
+		for (SamplerBinding& sm : samplers)
+			sm.loc = glGetUniformLocation(prog, sm.name.c_str());
+		locRes = glGetUniformLocation(prog, "uRes");
+		locHAct = glGetUniformLocation(prog, "uHAct");
+		locCv = glGetUniformLocation(prog, "uCv");
+		locPrev = glGetUniformLocation(prog, "uPrev");
+		locN = glGetUniformLocation(prog, "uProbeN");
+		return true;
+	}
+
+	void destroy() {
+		if (prog)
+			glDeleteProgram(prog);
+		prog = 0;
+		uniforms.clear();
+		samplers.clear();
+	}
+};
+
+/** Picture memory owned by a module with hasBuffer(). */
+struct BufferTarget {
+	TheiaModule* module = NULL;
+	GLuint tex[2] = {0, 0};
+	int cur = 0, w = 0, h = 0;
+	bool live = false;
+	Pass pass;
+};
+
+struct Renderer {
+	TheiaOutput* module = NULL;
+	GLuint fbo = 0, tex[2] = {0, 0}, cvTex = 0;
+	int cur = 0, w = 0, h = 0;
+	double fps = 60.0;
+	Graph graph;
+	uint64_t sig = 0;
+	bool compiled = false;
+	bool shaderError = false;
+	Pass mainPass, probePass;
+	std::map<int64_t, BufferTarget> buffers;
+	std::vector<CvSlot> cvSlots;
+	std::vector<TheiaModule*> modules;
+	// voltage probe of video outputs
+	struct ProbeTarget {
+		TheiaModule* module;
+		int outputId;
+	};
+	GLuint probeTex = 0, probeFbo = 0;
+	std::vector<ProbeTarget> probes;
+	std::vector<uint8_t> probePixels;
+	int64_t lastFrame = INT64_MIN;
+	/** Video frames elapsed at the last step() that rendered. */
+	int advance = 0;
+	std::vector<float> cvData;
+
+	static void makeTexture(GLuint& t, int tw, int th, GLint wrap) {
+		glGenTextures(1, &t);
+		glBindTexture(GL_TEXTURE_2D, t);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	}
+
+	void clearTexture(GLuint t) {
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0);
+		glClearColor(0.f, 0.f, 0.f, 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+
+	void ensureTargets(int nw, int nh) {
+		if (!fbo)
+			glGenFramebuffers(1, &fbo);
+		if (tex[0])
+			glDeleteTextures(2, tex);
+		for (int i = 0; i < 2; i++) {
+			makeTexture(tex[i], nw, nh, GL_CLAMP_TO_EDGE);
+			clearTexture(tex[i]);
+		}
+		if (!cvTex) {
+			glGenTextures(1, &cvTex);
+			glBindTexture(GL_TEXTURE_2D, cvTex);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			cvData.assign(CV_ROWS * CV_COLS, 0.f);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE32F_ARB, CV_COLS, CV_ROWS, 0, GL_LUMINANCE, GL_FLOAT, cvData.data());
+		}
+		w = nw;
+		h = nh;
+		cur = 0;
+	}
+
+	/** (Re)create a module's picture memory at the current size. */
+	void ensureBuffer(BufferTarget& t) {
+		if (t.tex[0] && t.w == w && t.h == h)
+			return;
+		if (t.tex[0])
+			glDeleteTextures(2, t.tex);
+		for (int i = 0; i < 2; i++) {
+			makeTexture(t.tex[i], w, h, GL_REPEAT);
+			clearTexture(t.tex[i]);
+		}
+		t.w = w;
+		t.h = h;
+		t.cur = 0;
+		t.module->bufferTex = t.tex[0];
+	}
+
+	void compile() {
+		mainPass.destroy();
+		probePass.destroy();
+		probes.clear();
+		for (auto& kv : buffers) {
+			kv.second.pass.destroy();
+			kv.second.live = false;
+		}
+		cvSlots.clear();
+		modules.clear();
+
+		Builder b;
+		b.graph = &graph;
+		bool gc = b.isConnected(module, TheiaOutput::G_INPUT);
+		bool bc = b.isConnected(module, TheiaOutput::B_INPUT);
+		std::string r = b.in(module, TheiaOutput::R_INPUT);
+		std::string g = r, bl = r;
+		if (gc || bc) {
+			g = b.in(module, TheiaOutput::G_INPUT);
+			bl = b.in(module, TheiaOutput::B_INPUT);
+		}
+		shaderError = !mainPass.build(b.fragment(r, g, bl), b, "main");
+		if (shaderError)
+			return;
+		cvSlots = b.cvSlots;
+		std::set<TheiaModule*> used = b.modules;
+
+		// Tiny second shader: every cabled video output scanned along the frame diagonal,
+		// read back each frame and played out of the port as a voltage.
+		{
+			Builder pb;
+			pb.graph = &graph;
+			pb.cvSlots = cvSlots; // keep CV texture rows identical between shaders
+			std::vector<ProbeTarget> targets;
+			std::vector<std::string> exprs;
+			std::set<std::pair<int64_t, int>> seen;
+			for (const auto& kv : graph.bySink) {
+				TheiaModule* t = dynamic_cast<TheiaModule*>(kv.second.module);
+				int o = kv.second.outputId;
+				if (!t || o < 0 || o >= 32 || o >= (int) t->outputs.size() || (int) targets.size() >= PROBE_MAX)
+					continue;
+				if (!seen.insert(std::make_pair(t->id, o)).second)
+					continue;
+				ProbeTarget pt;
+				pt.module = t;
+				pt.outputId = o;
+				targets.push_back(pt);
+				exprs.push_back(pb.out(t, o));
+			}
+			if (!targets.empty() && probePass.build(pb.probeFragment(exprs), pb, "probe")) {
+				probes = targets;
+				cvSlots = pb.cvSlots;
+				used.insert(pb.modules.begin(), pb.modules.end());
+				for (const ProbeTarget& pt : probes)
+					pt.module->probeMask.fetch_or(1u << pt.outputId);
+			}
+		}
+
+		// One more shader per module that keeps its own picture memory. Building one can pull in
+		// further modules, so repeat until nothing new turns up.
+		std::set<TheiaModule*> done;
+		for (bool again = true; again;) {
+			again = false;
+			std::vector<TheiaModule*> list(used.begin(), used.end());
+			for (TheiaModule* m : list) {
+				if (!m->hasBuffer() || done.count(m))
+					continue;
+				done.insert(m);
+				Builder bb;
+				bb.graph = &graph;
+				bb.cvSlots = cvSlots;
+				std::string rgb = m->emitBuffer(bb);
+				BufferTarget& t = buffers[m->id];
+				t.module = m;
+				if (t.pass.build(bb.bufferFragment(rgb), bb, "buffer")) {
+					t.live = true;
+					ensureBuffer(t);
+					cvSlots = bb.cvSlots;
+					size_t before = used.size();
+					used.insert(bb.modules.begin(), bb.modules.end());
+					if (used.size() != before)
+						again = true;
+				}
+			}
+		}
+		for (auto it = buffers.begin(); it != buffers.end();) {
+			if (!it->second.live) {
+				if (it->second.tex[0])
+					glDeleteTextures(2, it->second.tex);
+				it = buffers.erase(it);
+			}
+			else {
+				++it;
+			}
+		}
+		modules.assign(used.begin(), used.end());
+
+		// Tell each module which inputs carry video (so they are not read as CV)...
+		std::map<int64_t, uint32_t> vmask;
+		for (const auto& kv : graph.bySink) {
+			if (kv.first.second < 32 && dynamic_cast<TheiaModule*>(kv.second.module))
+				vmask[kv.first.first] |= 1u << kv.first.second;
+		}
+		for (TheiaModule* m : graph.theiaModules)
+			m->videoMask.store(vmask.count(m->id) ? vmask[m->id] : 0u);
+		// ...and ask the engine side to start recording the CV inputs the shaders read.
+		for (const CvSlot& sl : cvSlots)
+			sl.module->tapMask.fetch_or(1u << sl.inputId);
+	}
+
+	void bindPass(Pass& ps, GLuint prevTex) {
+		glUseProgram(ps.prog);
+		glUniform2f(ps.locRes, (float) w, (float) h);
+		glUniform1f(ps.locHAct, H_ACTIVE);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, cvTex);
+		glUniform1i(ps.locCv, 0);
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, prevTex);
+		glUniform1i(ps.locPrev, 1);
+		for (size_t i = 0; i < ps.samplers.size() && i < 6; i++) {
+			glActiveTexture(GL_TEXTURE2 + (GLenum) i);
+			glBindTexture(GL_TEXTURE_2D, ps.samplers[i].get());
+			glUniform1i(ps.samplers[i].loc, 2 + (int) i);
+		}
+		for (UniformBinding& u : ps.uniforms) {
+			if (u.loc >= 0)
+				glUniform1f(u.loc, u.get());
+		}
+	}
+
+	void runProbe(GLuint prevTex) {
+		if (!probePass.prog || probes.empty())
+			return;
+		int n = (int) probes.size();
+		if (!probeTex) {
+			glGenTextures(1, &probeTex);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, probeTex);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, PROBE_MAX, PROBE_N, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+			glGenFramebuffers(1, &probeFbo);
+			glBindFramebuffer(GL_FRAMEBUFFER, probeFbo);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, probeTex, 0);
+		}
+		glBindFramebuffer(GL_FRAMEBUFFER, probeFbo);
+		glViewport(0, 0, n, PROBE_N);
+		bindPass(probePass, prevTex);
+		glUniform1f(probePass.locN, (float) n);
+		drawQuad(1.f, 1.f);
+		probePixels.resize((size_t) n * PROBE_N * 4);
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+		glReadPixels(0, 0, n, PROBE_N, GL_RGBA, GL_UNSIGNED_BYTE, probePixels.data());
+		for (int k = 0; k < n; k++) {
+			TheiaModule* m = probes[k].module;
+			float* d = &m->probe[probes[k].outputId * PROBE_N];
+			for (int j = 0; j < PROBE_N; j++) {
+				// row 0 of the readback is the bottom of the scan
+				const uint8_t* px = &probePixels[((size_t)(PROBE_N - 1 - j) * n + k) * 4];
+				d[j] = (px[0] + px[1] / 255.f) / 255.f * 4.f - 1.f;
+			}
+			m->probeFps.store((float) fps, std::memory_order_relaxed);
+		}
+	}
+
+	void uploadCv(double sr, int64_t vf) {
+		if (cvSlots.empty())
+			return;
+		double spf = sr / fps;
+		for (size_t i = 0; i < cvSlots.size(); i++) {
+			TheiaModule* m = cvSlots[i].module;
+			CvTap& t = m->taps[cvSlots[i].inputId];
+			int64_t pos = (int64_t) t.pos.load(std::memory_order_relaxed);
+			int64_t tf = m->tapFrame.load(std::memory_order_relaxed);
+			float* row = &cvData[i * CV_COLS];
+			for (int c = 0; c < CV_COLS; c++) {
+				int64_t e = (int64_t)(((double) vf + (c + 0.5) / CV_COLS) * spf);
+				int64_t back = std::min(std::max(tf - e, (int64_t) 0), (int64_t) TAP_SIZE - 1);
+				row[c] = t.buf[(uint32_t)(pos - 1 - back) & (TAP_SIZE - 1)] * 0.2f;
+			}
+		}
+		glBindTexture(GL_TEXTURE_2D, cvTex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CV_COLS, (GLsizei) cvSlots.size(), GL_LUMINANCE, GL_FLOAT, cvData.data());
+	}
+
+	/** Returns true if a new frame was rendered into tex[cur]. */
+	bool step() {
+		graph.scan();
+		int fi = graph.sync ? clamp(graph.sync->formatIndex(), 0, (int) formats().size() - 1) : 0;
+		const VideoFormat& fmt = formats()[fi];
+		GLStateGuard guard;
+		bool dirty = false;
+		if (fmt.w != w || fmt.h != h || !fbo) {
+			ensureTargets(fmt.w, fmt.h);
+			for (auto& kv : buffers)
+				ensureBuffer(kv.second);
+			dirty = true;
+		}
+		fps = fmt.fps;
+		if (!compiled || graph.signature != sig) {
+			compile();
+			sig = graph.signature;
+			compiled = true;
+			dirty = true;
+		}
+		double sr = APP->engine->getSampleRate();
+		int64_t ef = APP->engine->getBlockFrame();
+		// One frame behind the engine, so a full frame of CV history exists.
+		int64_t vf = (int64_t) std::floor((double) ef / sr * fps) - 1;
+		if (vf == lastFrame && !dirty)
+			return false;
+		if (lastFrame == INT64_MIN || vf < lastFrame)
+			advance = 1;
+		else
+			advance = (int) std::min(vf - lastFrame, (int64_t) 600);
+		lastFrame = vf;
+
+		FrameInfo info;
+		info.frame = vf;
+		info.fps = fps;
+		info.w = w;
+		info.h = h;
+		info.totalLines = std::round(h / V_ACTIVE);
+		info.lineRate = fps * info.totalLines;
+		for (TheiaModule* m : modules)
+			m->frame(info);
+		uploadCv(sr, vf);
+
+		int next = cur ^ 1;
+		glDisable(GL_BLEND);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_STENCIL_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glDisable(GL_CULL_FACE);
+		glDisable(GL_ALPHA_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[next], 0);
+		glViewport(0, 0, w, h);
+		if (!mainPass.prog) {
+			glUseProgram(0);
+			glClearColor(0.f, 0.f, 0.f, 1.f);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+		else {
+			bindPass(mainPass, tex[cur]);
+			drawQuad(1.f, 1.f);
+			runProbe(tex[cur]);
+			// Picture memories: each reads its previous state and this frame's inputs.
+			for (auto& kv : buffers) {
+				BufferTarget& t = kv.second;
+				if (!t.live || !t.pass.prog || !t.tex[0])
+					continue;
+				int bn = t.cur ^ 1;
+				glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex[bn], 0);
+				glViewport(0, 0, w, h);
+				bindPass(t.pass, tex[cur]);
+				drawQuad(1.f, 1.f);
+				t.cur = bn;
+			}
+			// Swap them all only after every pass has run, so they all saw the same previous state.
+			for (auto& kv : buffers) {
+				if (kv.second.live && kv.second.tex[0])
+					kv.second.module->bufferTex = kv.second.tex[kv.second.cur];
+			}
+		}
+		cur = next;
+		glFlush();
+		return true;
+	}
+
+	/** RGB24, bottom row first. */
+	void readPixels(std::vector<uint8_t>& out) {
+		GLStateGuard guard;
+		out.resize((size_t) w * h * 3);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[cur], 0);
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+		glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, out.data());
+	}
+
+	void destroy() {
+		mainPass.destroy();
+		probePass.destroy();
+		for (auto& kv : buffers) {
+			kv.second.pass.destroy();
+			if (kv.second.tex[0])
+				glDeleteTextures(2, kv.second.tex);
+		}
+		buffers.clear();
+		if (tex[0])
+			glDeleteTextures(2, tex);
+		if (cvTex)
+			glDeleteTextures(1, &cvTex);
+		if (probeTex)
+			glDeleteTextures(1, &probeTex);
+		if (probeFbo)
+			glDeleteFramebuffers(1, &probeFbo);
+		if (fbo)
+			glDeleteFramebuffers(1, &fbo);
+		tex[0] = tex[1] = cvTex = fbo = probeTex = probeFbo = 0;
+	}
+};
+
+// ---------------------------------------------------------------- output window
+
+struct OutWindow {
+	GLFWwindow* win = NULL;
+	bool fullscreen = false;
+	bool closeRequested = false, escRequested = false, toggleRequested = false;
+	int wx = 120, wy = 120, ww = 960, wh = 540;
+	int vsync = -1;
+
+	static void keyCallback(GLFWwindow* w, int key, int scancode, int action, int mods) {
+		OutWindow* o = (OutWindow*) glfwGetWindowUserPointer(w);
+		if (!o || action != GLFW_PRESS)
+			return;
+		if (key == GLFW_KEY_ESCAPE)
+			o->escRequested = true;
+		if (key == GLFW_KEY_F)
+			o->toggleRequested = true;
+	}
+
+	static void closeCallback(GLFWwindow* w) {
+		OutWindow* o = (OutWindow*) glfwGetWindowUserPointer(w);
+		glfwSetWindowShouldClose(w, GLFW_FALSE);
+		if (o)
+			o->closeRequested = true;
+	}
+
+	void open(int tw, int th) {
+		if (win)
+			return;
+		GLFWwindow* mainWin = APP->window->win;
+		wh = (int)(ww * (double) th / tw);
+		glfwDefaultWindowHints();
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+		glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+		// keep a fullscreen output up on its monitor while you work in Rack
+		glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
+		win = glfwCreateWindow(ww, wh, "Theia Output", NULL, mainWin);
+		glfwMakeContextCurrent(mainWin);
+		if (!win)
+			return;
+		glfwSetWindowUserPointer(win, this);
+		glfwSetKeyCallback(win, keyCallback);
+		glfwSetWindowCloseCallback(win, closeCallback);
+		fullscreen = false;
+		vsync = -1;
+		closeRequested = escRequested = toggleRequested = false;
+	}
+
+	void close() {
+		if (!win)
+			return;
+		glfwDestroyWindow(win);
+		win = NULL;
+		fullscreen = false;
+		glfwMakeContextCurrent(APP->window->win);
+	}
+
+	void setFullscreen(bool fs, int monitorIndex) {
+		if (!win || fs == fullscreen)
+			return;
+		if (fs) {
+			int n = 0;
+			GLFWmonitor** mons = glfwGetMonitors(&n);
+			if (n <= 0)
+				return;
+			GLFWmonitor* m = mons[clamp(monitorIndex, 0, n - 1)];
+			const GLFWvidmode* mode = glfwGetVideoMode(m);
+			if (!mode)
+				return;
+			glfwGetWindowPos(win, &wx, &wy);
+			glfwGetWindowSize(win, &ww, &wh);
+			glfwSetWindowMonitor(win, m, 0, 0, mode->width, mode->height, mode->refreshRate);
+			glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+		}
+		else {
+			glfwSetWindowMonitor(win, NULL, wx, wy, ww, wh, 0);
+			glfwSetInputMode(win, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+		}
+		fullscreen = fs;
+		glfwMakeContextCurrent(APP->window->win);
+	}
+
+	void present(GLuint tex, int tw, int th, bool wantVsync) {
+		if (!win)
+			return;
+		glfwMakeContextCurrent(win);
+		if (vsync != (int) wantVsync) {
+			glfwSwapInterval(wantVsync ? 1 : 0);
+			vsync = wantVsync;
+		}
+		int fw = 1, fh = 1;
+		glfwGetFramebufferSize(win, &fw, &fh);
+		glViewport(0, 0, fw, fh);
+		glClearColor(0.f, 0.f, 0.f, 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glMatrixMode(GL_PROJECTION);
+		glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);
+		glLoadIdentity();
+		glDisable(GL_BLEND);
+		glEnable(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, tex);
+		glColor4f(1.f, 1.f, 1.f, 1.f);
+		float sa = (float) fw / std::max(fh, 1), ta = (float) tw / std::max(th, 1);
+		float sx = 1.f, sy = 1.f;
+		if (sa > ta)
+			sx = ta / sa;
+		else
+			sy = sa / ta;
+		drawQuad(sx, sy);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glfwSwapBuffers(win);
+		glfwMakeContextCurrent(APP->window->win);
+	}
+};
+
+// ---------------------------------------------------------------- display widget
+
+struct TheiaDisplay : widget::Widget {
+	TheiaOutput* module = NULL;
+	Renderer r;
+	OutWindow ow;
+	Recorder rec;
+	bool recActive = false;
+	bool recFirst = false;
+	int recW = 0, recH = 0;
+	double recStart = 0.0;
+	std::vector<uint8_t> pixels;
+	int img[2] = {-1, -1};
+	GLuint imgTex[2] = {0, 0};
+	void* syphon = NULL;
+	std::string note;
+
+	~TheiaDisplay() {
+		rec.stop();
+		ow.close();
+#if defined THEIA_SYPHON
+		if (syphon)
+			theiaSyphonDestroy(syphon);
+#endif
+		if (APP->window && APP->window->vg) {
+			for (int i = 0; i < 2; i++) {
+				if (img[i] >= 0)
+					nvgDeleteImage(APP->window->vg, img[i]);
+			}
+		}
+		r.destroy();
+	}
+
+	std::string status() {
+		if (!module)
+			return "1280x720  60.00 fps";
+		if (r.shaderError)
+			return "SHADER ERROR - see Rack log.txt";
+		int st = rec.state.load();
+		if (recActive || st == Recorder::RECORDING) {
+			int secs = (int)(rec.framesWritten.load() / std::max(r.fps, 1.0));
+			std::string s = string::f("REC %02d:%02d", secs / 60, secs % 60);
+			int d = rec.dropped.load();
+			if (d > 0)
+				s += string::f("  (%d held)", d);
+			return s;
+		}
+		if (st == Recorder::FINALIZING)
+			return "finishing recording...";
+		std::string m = rec.getMessage();
+		if (!m.empty())
+			return m;
+		if (!note.empty())
+			return note;
+		return string::f("%dx%d  %.2f fps", r.w, r.h, r.fps);
+	}
+
+	void step() override {
+		Widget::step();
+		if (!module)
+			return;
+		r.module = module;
+		bool newFrame = r.step();
+
+		// --- output window
+		bool wantWin = module->params[TheiaOutput::WINDOW_PARAM].getValue() > 0.5f;
+		bool wantFull = module->params[TheiaOutput::FULL_PARAM].getValue() > 0.5f;
+		if (ow.closeRequested) {
+			ow.closeRequested = false;
+			wantWin = false;
+			module->params[TheiaOutput::WINDOW_PARAM].setValue(0.f);
+		}
+		if (ow.escRequested || ow.toggleRequested) {
+			wantFull = ow.escRequested ? false : !wantFull;
+			ow.escRequested = ow.toggleRequested = false;
+			module->params[TheiaOutput::FULL_PARAM].setValue(wantFull ? 1.f : 0.f);
+		}
+		if (wantFull && !wantWin) {
+			// fullscreen implies the window
+			wantWin = true;
+			module->params[TheiaOutput::WINDOW_PARAM].setValue(1.f);
+		}
+		if (wantWin && !ow.win) {
+			ow.open(r.w, r.h);
+			if (!ow.win) {
+				module->params[TheiaOutput::WINDOW_PARAM].setValue(0.f);
+				note = "could not open output window";
+			}
+		}
+		else if (!wantWin && ow.win) {
+			ow.close();
+			module->params[TheiaOutput::FULL_PARAM].setValue(0.f);
+		}
+		if (ow.win) {
+			ow.setFullscreen(wantFull, module->monitor);
+			ow.present(r.tex[r.cur], r.w, r.h, module->vsync);
+		}
+
+		// --- Syphon
+		bool wantSyphon = module->params[TheiaOutput::SYPHON_PARAM].getValue() > 0.5f;
+#if defined THEIA_SYPHON
+		if (wantSyphon && !syphon)
+			syphon = theiaSyphonCreate("Theia");
+		if (!wantSyphon && syphon) {
+			theiaSyphonDestroy(syphon);
+			syphon = NULL;
+		}
+		if (syphon && newFrame) {
+			GLStateGuard guard;
+			theiaSyphonPublish(syphon, r.tex[r.cur], r.w, r.h);
+		}
+#else
+		if (wantSyphon) {
+			module->params[TheiaOutput::SYPHON_PARAM].setValue(0.f);
+			note = "Syphon is not in this build";
+		}
+#endif
+
+		// --- recording
+		bool wantRec = module->params[TheiaOutput::REC_PARAM].getValue() > 0.5f;
+		if (wantRec && !recActive) {
+			std::string ff = Recorder::findFfmpeg(module->ffmpegPath);
+			std::string dir = module->recordDir.empty() ? Recorder::defaultDir() : module->recordDir;
+			if (rec.start(ff, dir, module->codec, r.w, r.h, r.fps, APP->engine->getSampleRate(), &module->audioRing, &module->audioOn)) {
+				recActive = true;
+				recFirst = true;
+				recW = r.w;
+				recH = r.h;
+				note = "";
+			}
+			else {
+				module->params[TheiaOutput::REC_PARAM].setValue(0.f);
+			}
+		}
+		else if (recActive && (!wantRec || rec.failed.load() || r.w != recW || r.h != recH)) {
+			rec.stop();
+			recActive = false;
+			module->params[TheiaOutput::REC_PARAM].setValue(0.f);
+		}
+		if (recActive && newFrame && (r.advance > 0 || recFirst)) {
+			r.readPixels(pixels);
+			rec.pushFrame(pixels.data(), pixels.size(), recFirst ? 1 : std::min(r.advance, 60));
+			recFirst = false;
+		}
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer != 1)
+			return;
+		NVGcontext* vg = args.vg;
+		nvgBeginPath(vg);
+		nvgRect(vg, 0, 0, box.size.x, box.size.y);
+		nvgFillColor(vg, nvgRGB(0, 0, 0));
+		nvgFill(vg);
+		if (!module || vg != APP->window->vg || !r.tex[r.cur]) {
+			std::shared_ptr<window::Font> font = uiFont();
+			if (font) {
+				nvgFontFaceId(vg, font->handle);
+				nvgFontSize(vg, 22.f);
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgFillColor(vg, ACC_SYS);
+				nvgText(vg, box.size.x / 2, box.size.y / 2, "THEIA", NULL);
+			}
+			return;
+		}
+		for (int i = 0; i < 2; i++) {
+			if (imgTex[i] != r.tex[i]) {
+				if (img[i] >= 0)
+					nvgDeleteImage(vg, img[i]);
+				img[i] = nvglCreateImageFromHandleGL2(vg, r.tex[i], r.w, r.h, NVG_IMAGE_NODELETE | NVG_IMAGE_FLIPY);
+				imgTex[i] = r.tex[i];
+			}
+		}
+		// letterbox into the screen
+		float sa = box.size.x / box.size.y, ta = (float) r.w / r.h;
+		float dw = box.size.x, dh = box.size.y;
+		if (sa > ta)
+			dw = dh * ta;
+		else
+			dh = dw / ta;
+		float dx = (box.size.x - dw) / 2, dy = (box.size.y - dh) / 2;
+		NVGpaint paint = nvgImagePattern(vg, dx, dy, dw, dh, 0.f, img[r.cur], 1.f);
+		nvgBeginPath(vg);
+		nvgRect(vg, dx, dy, dw, dh);
+		nvgFillPaint(vg, paint);
+		nvgFill(vg);
+	}
+};
+
+// ---------------------------------------------------------------- module widget
+
+struct OutputWidget : TheiaWidget {
+	TheiaDisplay* display = NULL;
+
+	template <class TLight>
+	void latch(float x, float y, int param, int light, const std::string& text) {
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TLight>>>(mm2px(Vec(x, y)), module, param, light));
+		label(x, y - 6.2f, text, 7.f);
+	}
+
+	OutputWidget(TheiaOutput* module) {
+		begin(module, 20, "OUTPUT", ACC_SYS);
+		display = createWidget<TheiaDisplay>(mm2px(Vec(3.f, 12.f)));
+		display->box.size = mm2px(Vec(W - 6.f, (W - 6.f) * 9.f / 16.f));
+		display->module = module;
+		addChild(display);
+
+		TheiaDisplay* disp = display;
+		TextDisplay* st = createWidget<TextDisplay>(mm2px(Vec(3.f, 67.5f)));
+		st->box.size = mm2px(Vec(W - 6.f, 5.5f));
+		st->color = ACC_SYS;
+		st->size = 8.5f;
+		st->text = [disp]() { return disp->status(); };
+		addChild(st);
+
+		latch<WhiteLight>(col(0, 4), 85.f, TheiaOutput::WINDOW_PARAM, TheiaOutput::WINDOW_LIGHT, "WINDOW");
+		latch<WhiteLight>(col(1, 4), 85.f, TheiaOutput::FULL_PARAM, TheiaOutput::FULL_LIGHT, "FULLSCREEN");
+		latch<RedLight>(col(2, 4), 85.f, TheiaOutput::REC_PARAM, TheiaOutput::REC_LIGHT, "RECORD");
+		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SYPHON");
+		divider(94.f);
+		in(col(0, 6), 108.f, TheiaOutput::R_INPUT, "R");
+		in(col(1, 6), 108.f, TheiaOutput::G_INPUT, "G");
+		in(col(2, 6), 108.f, TheiaOutput::B_INPUT, "B");
+		in(col(4, 6), 108.f, TheiaOutput::L_INPUT, "AUDIO L");
+		in(col(5, 6), 108.f, TheiaOutput::RIGHT_INPUT, "R");
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		TheiaOutput* m = dynamic_cast<TheiaOutput*>(module);
+		if (!m)
+			return;
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuLabel("Output window"));
+		{
+			std::vector<std::string> names;
+			int n = 0;
+			GLFWmonitor** mons = glfwGetMonitors(&n);
+			for (int i = 0; i < n; i++) {
+				const GLFWvidmode* mode = glfwGetVideoMode(mons[i]);
+				const char* nm = glfwGetMonitorName(mons[i]);
+				names.push_back(string::f("%d: %s (%dx%d)", i + 1, nm ? nm : "display", mode ? mode->width : 0, mode ? mode->height : 0));
+			}
+			menu->addChild(createIndexSubmenuItem("Fullscreen display", names,
+				[m]() { return (size_t) std::max(m->monitor, 0); },
+				[m](size_t i) { m->monitor = (int) i; }));
+		}
+		menu->addChild(createBoolPtrMenuItem("VSync output window", "", &m->vsync));
+
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuLabel("Recording"));
+		menu->addChild(createIndexSubmenuItem("Codec", {"H.264 (.mp4)", "ProRes 422 HQ (.mov)"},
+			[m]() { return (size_t) m->codec; },
+			[m](size_t i) { m->codec = (int) i; }));
+		menu->addChild(createMenuItem("Open recordings folder", "", [m]() {
+			std::string dir = m->recordDir.empty() ? Recorder::defaultDir() : m->recordDir;
+			system::createDirectories(dir);
+			system::openDirectory(dir);
+		}));
+		menu->addChild(createMenuItem("Choose recordings folder...", "", [m]() {
+			char* p = osdialog_file(OSDIALOG_OPEN_DIR, NULL, NULL, NULL);
+			if (p) {
+				m->recordDir = p;
+				std::free(p);
+			}
+		}));
+		std::string ff = Recorder::findFfmpeg(m->ffmpegPath);
+		menu->addChild(createMenuItem("Locate ffmpeg...", ff.empty() ? "not found" : ff, [m]() {
+			char* p = osdialog_file(OSDIALOG_OPEN, NULL, NULL, NULL);
+			if (p) {
+				m->ffmpegPath = p;
+				std::free(p);
+			}
+		}));
+	}
+};
+
+Model* modelOutput = createModel<TheiaOutput, OutputWidget>("Output");

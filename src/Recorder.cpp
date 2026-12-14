@@ -1,0 +1,268 @@
+#include "Recorder.hpp"
+#include <cstdio>
+#include <ctime>
+#if !defined ARCH_WIN
+#include <signal.h>
+#endif
+
+namespace theia {
+
+static std::string quote(const std::string& s) {
+	return "\"" + s + "\"";
+}
+
+static FILE* openPipe(const std::string& cmd) {
+#if defined ARCH_WIN
+	// cmd.exe strips the outer pair of quotes
+	return _popen(("\"" + cmd + "\"").c_str(), "wb");
+#else
+	return popen(cmd.c_str(), "w");
+#endif
+}
+
+static int closePipe(FILE* f) {
+#if defined ARCH_WIN
+	return _pclose(f);
+#else
+	return pclose(f);
+#endif
+}
+
+static int runCommand(const std::string& cmd) {
+#if defined ARCH_WIN
+	return std::system(("\"" + cmd + "\"").c_str());
+#else
+	return std::system(cmd.c_str());
+#endif
+}
+
+std::string Recorder::findFfmpeg(const std::string& custom) {
+	if (!custom.empty() && system::exists(custom))
+		return custom;
+#if defined ARCH_WIN
+	static const char* candidates[] = {"C:\\ffmpeg\\bin\\ffmpeg.exe", "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe"};
+	const char* exe = "ffmpeg.exe";
+	const char sep = ';';
+#else
+	static const char* candidates[] = {"/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg", "/usr/bin/ffmpeg", "/snap/bin/ffmpeg"};
+	const char* exe = "ffmpeg";
+	const char sep = ':';
+#endif
+	for (const char* c : candidates) {
+		if (system::exists(c))
+			return c;
+	}
+	const char* pathEnv = std::getenv("PATH");
+	if (pathEnv) {
+		for (const std::string& dir : string::split(pathEnv, std::string(1, sep))) {
+			std::string p = system::join(dir, exe);
+			if (system::exists(p))
+				return p;
+		}
+	}
+	return "";
+}
+
+std::string Recorder::defaultDir() {
+#if defined ARCH_WIN
+	const char* home = std::getenv("USERPROFILE");
+	const char* sub = "Videos";
+#elif defined ARCH_MAC
+	const char* home = std::getenv("HOME");
+	const char* sub = "Movies";
+#else
+	const char* home = std::getenv("HOME");
+	const char* sub = "Videos";
+#endif
+	if (home && system::isDirectory(system::join(home, sub)))
+		return system::join(home, sub, "Theia");
+	return asset::user("Theia");
+}
+
+void Recorder::setMessage(const std::string& s) {
+	std::lock_guard<std::mutex> lock(mx);
+	message = s;
+}
+
+std::string Recorder::getMessage() {
+	std::lock_guard<std::mutex> lock(mx);
+	return message;
+}
+
+bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int codec_, int w, int h, double fps, float sampleRate_, AudioRing* ring_, std::atomic<bool>* audioOn_) {
+	if (state.load() != IDLE) {
+		setMessage("still finishing the last recording");
+		return false;
+	}
+	if (th.joinable())
+		th.join();
+	if (ffmpegPath.empty()) {
+		setMessage("ffmpeg not found (menu: locate ffmpeg)");
+		return false;
+	}
+	system::createDirectories(dir);
+	if (!system::isDirectory(dir)) {
+		setMessage("cannot create recordings folder");
+		return false;
+	}
+	char stamp[64];
+	std::time_t now = std::time(NULL);
+	std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
+	codec = codec_;
+	ffmpeg = ffmpegPath;
+	sampleRate = sampleRate_;
+	ring = ring_;
+	audioOn = audioOn_;
+	const char* ext = (codec == PRORES) ? ".mov" : ".mp4";
+	std::string base = system::join(dir, std::string("Theia-") + stamp);
+	outPath = base + ext;
+	tmpVideo = base + ".video" + ext;
+	tmpAudio = base + ".audio.f32";
+
+	std::string enc = (codec == PRORES)
+		? "-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le"
+		: "-c:v libx264 -preset veryfast -crf 15 -pix_fmt yuv420p";
+	std::string cmd = quote(ffmpeg) + string::f(" -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d/1000 -i - -vf vflip ", w, h, (int) std::round(fps * 1000.0)) + enc + " " + quote(tmpVideo);
+
+#if !defined ARCH_WIN
+	// A dying ffmpeg must not take Rack down with SIGPIPE.
+	signal(SIGPIPE, SIG_IGN);
+#endif
+	pipe = openPipe(cmd);
+	if (!pipe) {
+		setMessage("could not start ffmpeg");
+		return false;
+	}
+	audioFile = std::fopen(tmpAudio.c_str(), "wb");
+	audioFrames = 0;
+	framesWritten = 0;
+	dropped = 0;
+	stopping = false;
+	failed = false;
+	q.clear();
+	ring->clear();
+	state = RECORDING;
+	audioOn->store(true);
+	setMessage("");
+	th = std::thread([this]() { run(); });
+	return true;
+}
+
+void Recorder::pushFrame(const uint8_t* rgb, size_t bytes, int repeat) {
+	if (state.load() != RECORDING)
+		return;
+	{
+		std::lock_guard<std::mutex> lock(mx);
+		if (q.size() >= 24) {
+			// Encoder can't keep up: fold this frame into the previous one to hold A/V sync.
+			q.back().repeat += repeat;
+			dropped += repeat;
+		}
+		else {
+			q.push_back(Item());
+			q.back().repeat = repeat;
+			q.back().data.assign(rgb, rgb + bytes);
+		}
+	}
+	cv.notify_one();
+}
+
+void Recorder::drainAudio() {
+	if (!audioFile || !ring)
+		return;
+	float buf[512];
+	for (;;) {
+		size_t n = std::min(ring->size(), (size_t) 256);
+		if (n == 0)
+			break;
+		for (size_t i = 0; i < n; i++) {
+			dsp::Frame<2> f = ring->shift();
+			buf[i * 2] = f.samples[0];
+			buf[i * 2 + 1] = f.samples[1];
+		}
+		std::fwrite(buf, sizeof(float) * 2, n, audioFile);
+		audioFrames += n;
+	}
+}
+
+void Recorder::run() {
+	bool failed = false;
+	for (;;) {
+		Item item;
+		bool have = false;
+		bool done = false;
+		{
+			std::unique_lock<std::mutex> lock(mx);
+			if (q.empty() && !stopping)
+				cv.wait_for(lock, std::chrono::milliseconds(5));
+			if (!q.empty()) {
+				item = std::move(q.front());
+				q.pop_front();
+				have = true;
+			}
+			else if (stopping) {
+				done = true;
+			}
+		}
+		drainAudio();
+		if (have && !failed) {
+			for (int i = 0; i < item.repeat; i++) {
+				if (std::fwrite(item.data.data(), 1, item.data.size(), pipe) != item.data.size()) {
+					failed = true;
+					this->failed = true;
+					setMessage("ffmpeg stopped unexpectedly");
+					break;
+				}
+				framesWritten++;
+			}
+		}
+		if (done)
+			break;
+	}
+	state = FINALIZING;
+	if (audioOn)
+		audioOn->store(false);
+	drainAudio();
+	closePipe(pipe);
+	pipe = NULL;
+	if (audioFile) {
+		std::fclose(audioFile);
+		audioFile = NULL;
+	}
+	if (!failed) {
+		bool ok = false;
+		if (audioFrames > 0) {
+			std::string acodec = (codec == PRORES) ? "-c:a pcm_s24le" : "-c:a aac -b:a 320k";
+			std::string cmd = quote(ffmpeg) + " -y -loglevel error -i " + quote(tmpVideo) + string::f(" -f f32le -ar %d -ac 2 -i ", (int) std::round(sampleRate)) + quote(tmpAudio) + " -c:v copy " + acodec + " -shortest " + quote(outPath);
+			ok = (runCommand(cmd) == 0) && system::exists(outPath);
+		}
+		if (ok) {
+			system::remove(tmpVideo);
+		}
+		else {
+			// No audio, or mux failed: keep the picture.
+			system::rename(tmpVideo, outPath);
+		}
+		system::remove(tmpAudio);
+		setMessage("saved " + system::getFilename(outPath));
+	}
+	state = IDLE;
+}
+
+void Recorder::stop() {
+	if (state.load() != RECORDING)
+		return;
+	{
+		std::lock_guard<std::mutex> lock(mx);
+		stopping = true;
+	}
+	cv.notify_one();
+}
+
+Recorder::~Recorder() {
+	stop();
+	if (th.joinable())
+		th.join();
+}
+
+} // namespace theia
