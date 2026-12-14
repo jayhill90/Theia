@@ -11,6 +11,12 @@ LDFLAGS +=
 
 SOURCES += $(wildcard src/*.cpp)
 
+# The renderer calls OpenGL directly. On Windows a DLL has to name the import library;
+# on Mac and Linux those symbols resolve from the Rack process at load time.
+ifdef ARCH_WIN
+	LDFLAGS += -lopengl32
+endif
+
 # Syphon output: optional, for local Intel-Mac builds only. It is switched on when
 # dep/Syphon.framework exists (run ./get-syphon.sh). Library and cross-compiled builds
 # never have that folder, so they build without it and the SYPHON button reports that.
