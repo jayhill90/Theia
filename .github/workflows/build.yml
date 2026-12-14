@@ -24,6 +24,7 @@ jobs:
           name: lin-x64
           path: dist/*.vcvplugin
 
+  # Compile-and-link check only. Release builds come from the VCV Library's own toolchain.
   windows:
     runs-on: windows-latest
     defaults:
@@ -34,17 +35,23 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          install: make tar unzip zip zstd mingw-w64-x86_64-gcc mingw-w64-x86_64-jq
+          # inherit the runner's PATH so its preinstalled jq is a fallback
+          path-type: inherit
+          install: make tar unzip zip zstd mingw-w64-x86_64-gcc
+      - name: Make sure jq is available
+        run: |
+          command -v jq || pacman -S --noconfirm --needed jq || pacman -S --noconfirm --needed mingw-w64-x86_64-jq
+          jq --version
       - name: Get Rack SDK
         run: |
           curl -fL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-win-x64.zip
           unzip -q sdk.zip -d "$HOME"
       - name: Build
-        run: make RACK_DIR="$HOME/Rack-SDK" dist
+        run: make RACK_DIR="$HOME/Rack-SDK"
       - uses: actions/upload-artifact@v4
         with:
           name: win-x64
-          path: dist/*.vcvplugin
+          path: plugin.dll
 
   mac:
     runs-on: macos-latest
