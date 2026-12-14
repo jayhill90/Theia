@@ -15,7 +15,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq zstd unzip
       - name: Get Rack SDK
         run: |
-          curl -L -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-lin-x64.zip
+          curl -fL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-lin-x64.zip
           unzip -q sdk.zip -d "$HOME"
       - name: Build
         run: make RACK_DIR="$HOME/Rack-SDK" dist
@@ -34,11 +34,10 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          update: true
           install: make tar unzip zip zstd mingw-w64-x86_64-gcc mingw-w64-x86_64-jq
       - name: Get Rack SDK
         run: |
-          curl -L -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-win-x64.zip
+          curl -fL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-win-x64.zip
           unzip -q sdk.zip -d "$HOME"
       - name: Build
         run: make RACK_DIR="$HOME/Rack-SDK" dist
@@ -54,8 +53,10 @@ jobs:
       matrix:
         include:
           - name: mac-x64
+            arch: x64
             target: x86_64-apple-darwin
           - name: mac-arm64
+            arch: arm64
             target: arm64-apple-darwin
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +64,7 @@ jobs:
         run: brew install jq zstd
       - name: Get Rack SDK
         run: |
-          curl -L -o sdk.zip "https://vcvrack.com/downloads/Rack-SDK-latest-mac-x64+arm64.zip"
+          curl -fL -o sdk.zip "https://vcvrack.com/downloads/Rack-SDK-latest-mac-${{ matrix.arch }}.zip"
           unzip -q sdk.zip -d "$HOME"
       - name: Build
         run: make RACK_DIR="$HOME/Rack-SDK" CROSS_COMPILE=${{ matrix.target }} dist
