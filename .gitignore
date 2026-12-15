@@ -6,3 +6,5 @@ plugin.dylib
 plugin.dll
 build.log
 .DS_Store
+build.command
+publish.command

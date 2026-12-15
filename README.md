@@ -4,6 +4,22 @@ Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
+## Examples
+
+These frames were rendered by Theia's engine in its headless test harness (the same shader graph and renderer the plugin uses in Rack), so they show the output picture, not the Rack interface.
+
+![Three basic patches](docs/harness-renders.png)
+
+Left to right: two VCOs and a ramp as red, green and blue; one VCO phase-modulating another; a Feedback patch with a soft-edged VCO pulse.
+
+![Shapes, Polar, Keyer, Noise, Slices and Trace](docs/harness-new-modules.png)
+
+A rotated shape from Rotate and Shapes used as the key in Keyer, over a Polar ramp coloured by Color in HSB mode. The background is Noise, a Slices ring and a Trace line.
+
+![Store, Counter and Grid](docs/harness-digital.png)
+
+Store leaving trails behind a drifting circle, Counter staircase bars and a Grid bit pattern.
+
 ## How it works
 
 Rack's audio engine cannot run at video rates, so Theia does not push video down cables as samples. Every Theia module is a node in a shader graph. The Output module reads the cables between Theia modules, writes one GPU fragment shader for the whole patch and runs it once per video frame. Re-patching rebuilds the shader instantly.
