@@ -258,7 +258,7 @@ Model* modelLatch = createModel<Latch, LatchWidget>("Latch");
 
 struct Grid : TheiaModule {
 	enum ParamId { CELLS_PARAM, PATTERN_PARAM, BITS_PARAM, SPEED_PARAM, PARAMS_LEN };
-	enum InputId { X_INPUT, Y_INPUT, CELLS_INPUT, INPUTS_LEN };
+	enum InputId { X_INPUT, Y_INPUT, CELLS_INPUT, PATTERN_INPUT, BITS_INPUT, SPEED_INPUT, INPUTS_LEN };
 	enum OutputId { X_OUTPUT, Y_OUTPUT, LEVEL_OUTPUT, B4_OUTPUT, B2_OUTPUT, B1_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -276,6 +276,9 @@ struct Grid : TheiaModule {
 		configInput(X_INPUT, "Horizontal ramp (optional, replaces the built-in one)");
 		configInput(Y_INPUT, "Vertical ramp (optional, replaces the built-in one)");
 		configInput(CELLS_INPUT, "Cells across");
+		configInput(PATTERN_INPUT, "Pattern (CV, 5 V spans all eight)");
+		configInput(BITS_INPUT, "Bit select (CV, 1 V per step)");
+		configInput(SPEED_INPUT, "Count speed (CV)");
 		configOutput(X_OUTPUT, "Stepped horizontal ramp");
 		configOutput(Y_OUTPUT, "Stepped vertical ramp");
 		configOutput(LEVEL_OUTPUT, "Pattern value, 256 levels");
@@ -287,7 +290,7 @@ struct Grid : TheiaModule {
 
 	void frame(const FrameInfo& fi) override {
 		if (last >= 0 && fi.frame != last) {
-			float k = params[SPEED_PARAM].getValue();
+			float k = clamp(params[SPEED_PARAM].getValue() + 0.2f * cvVoltage(SPEED_INPUT), -1.5f, 1.5f);
 			// up to 60 counts per second
 			tAcc += double(fi.frame - last) / fi.fps * 60.0 * k * std::fabs(k);
 			tAcc -= 256.0 * std::floor(tAcc / 256.0);
@@ -310,7 +313,7 @@ struct Grid : TheiaModule {
 		if (o == Y_OUTPUT)
 			return "(" + g + ".y + 0.5) / " + n + ".y";
 		std::string v = b.shared(this, "v", "float", [&]() {
-			std::string pt = b.par(this, PATTERN_PARAM);
+			std::string pt = b.uni([this]() { return clamp(std::round(params[PATTERN_PARAM].getValue() + 1.4f * cvVoltage(PATTERN_INPUT)), 0.f, 7.f); });
 			std::string t = b.uni([this]() { return ut; });
 			std::string x = g + ".x", y = g + ".y";
 			std::string e = b.tmp("0.0");
@@ -327,24 +330,28 @@ struct Grid : TheiaModule {
 		if (o == LEVEL_OUTPUT)
 			return v + " / 255.0";
 		int k = (o == B4_OUTPUT) ? 2 : (o == B2_OUTPUT ? 1 : 0);
-		return "bitAt(" + v + ", " + b.par(this, BITS_PARAM) + string::f(" + %d.0)", k);
+		std::string bs = b.uni([this]() { return clamp(std::round(params[BITS_PARAM].getValue() + cvVoltage(BITS_INPUT)), 0.f, 5.f); });
+		return "bitAt(" + v + ", " + bs + string::f(" + %d.0)", k);
 	}
 };
 
 struct GridWidget : TheiaWidget {
 	GridWidget(Grid* module) {
 		begin(module, 10, "GRID", ACC_GEN);
-		knob(col(0, 2), 27.f, Grid::CELLS_PARAM, "CELLS");
-		knob(col(1, 2), 27.f, Grid::PATTERN_PARAM, "PATTERN");
-		smallKnob(col(0, 3), 47.f, Grid::BITS_PARAM, "BITS");
-		smallKnob(col(1, 3), 47.f, Grid::SPEED_PARAM, "SPEED");
-		in(col(2, 3), 47.f, Grid::CELLS_INPUT, "CELL CV");
-		in(col(0, 2), 65.f, Grid::X_INPUT, "X IN");
-		in(col(1, 2), 65.f, Grid::Y_INPUT, "Y IN");
-		divider(74.f);
-		out(col(0, 3), 88.f, Grid::X_OUTPUT, "X");
-		out(col(1, 3), 88.f, Grid::Y_OUTPUT, "Y");
-		out(col(2, 3), 88.f, Grid::LEVEL_OUTPUT, "LEVEL");
+		smallKnob(col(0, 4), 26.f, Grid::CELLS_PARAM, "CELLS");
+		smallKnob(col(1, 4), 26.f, Grid::PATTERN_PARAM, "PATT");
+		smallKnob(col(2, 4), 26.f, Grid::BITS_PARAM, "BITS");
+		smallKnob(col(3, 4), 26.f, Grid::SPEED_PARAM, "SPEED");
+		in(col(0, 4), 42.f, Grid::CELLS_INPUT, "");
+		in(col(1, 4), 42.f, Grid::PATTERN_INPUT, "");
+		in(col(2, 4), 42.f, Grid::BITS_INPUT, "");
+		in(col(3, 4), 42.f, Grid::SPEED_INPUT, "");
+		in(col(0, 2), 62.f, Grid::X_INPUT, "X IN");
+		in(col(1, 2), 62.f, Grid::Y_INPUT, "Y IN");
+		divider(72.f);
+		out(col(0, 3), 87.f, Grid::X_OUTPUT, "X");
+		out(col(1, 3), 87.f, Grid::Y_OUTPUT, "Y");
+		out(col(2, 3), 87.f, Grid::LEVEL_OUTPUT, "LEVEL");
 		out(col(0, 3), 106.f, Grid::B4_OUTPUT, "BIT C");
 		out(col(1, 3), 106.f, Grid::B2_OUTPUT, "BIT B");
 		out(col(2, 3), 106.f, Grid::B1_OUTPUT, "BIT A");
@@ -357,7 +364,7 @@ Model* modelGrid = createModel<Grid, GridWidget>("Grid");
 
 struct Store : TheiaModule {
 	enum ParamId { PERSIST_PARAM, MOSAIC_PARAM, SCROLLX_PARAM, SCROLLY_PARAM, FREEZE_PARAM, PARAMS_LEN };
-	enum InputId { R_INPUT, G_INPUT, B_INPUT, WRITE_INPUT, FREEZE_INPUT, INPUTS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, WRITE_INPUT, FREEZE_INPUT, PERSIST_INPUT, MOSAIC_INPUT, SCROLLX_INPUT, SCROLLY_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, LUMA_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -373,6 +380,10 @@ struct Store : TheiaModule {
 		configInput(B_INPUT, "Blue");
 		configInput(WRITE_INPUT, "Write key (white = store the input here; unpatched = everywhere)");
 		configInput(FREEZE_INPUT, "Freeze (CV gate)");
+		configInput(PERSIST_INPUT, "Persistence (CV)");
+		configInput(MOSAIC_INPUT, "Mosaic");
+		configInput(SCROLLX_INPUT, "Horizontal scroll (CV)");
+		configInput(SCROLLY_INPUT, "Vertical scroll (CV)");
 		configOutput(R_OUTPUT, "Stored red");
 		configOutput(G_OUTPUT, "Stored green");
 		configOutput(B_OUTPUT, "Stored blue");
@@ -400,11 +411,11 @@ struct Store : TheiaModule {
 		std::string key = b.isConnected(this, WRITE_INPUT) ? "clamp(" + b.in(this, WRITE_INPUT) + ", 0.0, 1.0)" : "1.0";
 		std::string frz = b.uni([this]() { return (params[FREEZE_PARAM].getValue() > 0.5f || cvVoltage(FREEZE_INPUT) > 1.f) ? 1.f : 0.f; });
 		std::string keep = b.uni([this]() {
-			float k = 1.f - params[PERSIST_PARAM].getValue();
+			float k = 1.f - clamp(params[PERSIST_PARAM].getValue() + 0.2f * cvVoltage(PERSIST_INPUT), 0.f, 1.f);
 			return 1.f - 0.3f * k * k;
 		});
-		std::string dx = b.uni([this]() { return scroll(params[SCROLLX_PARAM].getValue()); });
-		std::string dy = b.uni([this]() { return scroll(params[SCROLLY_PARAM].getValue()); });
+		std::string dx = b.uni([this]() { return scroll(clamp(params[SCROLLX_PARAM].getValue() + 0.2f * cvVoltage(SCROLLX_INPUT), -1.f, 1.f)); });
+		std::string dy = b.uni([this]() { return scroll(clamp(params[SCROLLY_PARAM].getValue() + 0.2f * cvVoltage(SCROLLY_INPUT), -1.f, 1.f)); });
 		std::string old = b.tmp("texture2D(" + self + ", vUv + vec2(-" + dx + ", " + dy + ") * (1.0 - " + frz + ")).rgb", "vec3");
 		return "mix(" + old + " * mix(" + keep + ", 1.0, " + frz + "), vec3(" + r + ", " + g + ", " + bl + "), " + key + " * (1.0 - " + frz + "))";
 	}
@@ -412,7 +423,7 @@ struct Store : TheiaModule {
 	std::string emit(Builder& b, int o) override {
 		std::string c = b.shared(this, "c", "vec3", [&]() {
 			std::string s = b.sampler([this]() { return bufferTex; });
-			std::string m = b.par(this, MOSAIC_PARAM);
+			std::string m = b.tmp("clamp(" + b.par(this, MOSAIC_PARAM) + " + " + b.in(this, MOSAIC_INPUT) + ", 0.0, 1.0)");
 			// block size 1..96 px
 			std::string cells = b.tmp("uRes / (1.0 + 95.0 * " + m + " * " + m + ")", "vec2");
 			std::string q = b.tmp("(floor(p * " + cells + ") + 0.5) / " + cells, "vec2");
@@ -430,21 +441,25 @@ struct Store : TheiaModule {
 struct StoreWidget : TheiaWidget {
 	StoreWidget(Store* module) {
 		begin(module, 10, "STORE", ACC_SPACE);
-		knob(col(0, 2), 27.f, Store::PERSIST_PARAM, "PERSIST");
-		knob(col(1, 2), 27.f, Store::MOSAIC_PARAM, "MOSAIC");
-		smallKnob(col(0, 4), 47.f, Store::SCROLLX_PARAM, "SCRL X");
-		smallKnob(col(1, 4), 47.f, Store::SCROLLY_PARAM, "SCRL Y");
-		sw2(col(2, 4), 47.f, Store::FREEZE_PARAM, "FREEZE");
-		in(col(3, 4), 47.f, Store::FREEZE_INPUT, "FRZ CV");
-		divider(57.f);
-		in(col(0, 4), 72.f, Store::R_INPUT, "R IN");
-		in(col(1, 4), 72.f, Store::G_INPUT, "G IN");
-		in(col(2, 4), 72.f, Store::B_INPUT, "B IN");
-		in(col(3, 4), 72.f, Store::WRITE_INPUT, "WRITE");
-		out(col(0, 4), 100.f, Store::R_OUTPUT, "R");
-		out(col(1, 4), 100.f, Store::G_OUTPUT, "G");
-		out(col(2, 4), 100.f, Store::B_OUTPUT, "B");
-		out(col(3, 4), 100.f, Store::LUMA_OUTPUT, "Y");
+		smallKnob(col(0, 4), 25.f, Store::PERSIST_PARAM, "PERS");
+		smallKnob(col(1, 4), 25.f, Store::MOSAIC_PARAM, "MOSAIC");
+		smallKnob(col(2, 4), 25.f, Store::SCROLLX_PARAM, "SCRL X");
+		smallKnob(col(3, 4), 25.f, Store::SCROLLY_PARAM, "SCRL Y");
+		in(col(0, 4), 40.f, Store::PERSIST_INPUT, "");
+		in(col(1, 4), 40.f, Store::MOSAIC_INPUT, "");
+		in(col(2, 4), 40.f, Store::SCROLLX_INPUT, "");
+		in(col(3, 4), 40.f, Store::SCROLLY_INPUT, "");
+		sw2(col(1, 4), 58.f, Store::FREEZE_PARAM, "FREEZE");
+		in(col(2, 4), 58.f, Store::FREEZE_INPUT, "FRZ CV");
+		divider(67.f);
+		in(col(0, 4), 81.f, Store::R_INPUT, "R IN");
+		in(col(1, 4), 81.f, Store::G_INPUT, "G IN");
+		in(col(2, 4), 81.f, Store::B_INPUT, "B IN");
+		in(col(3, 4), 81.f, Store::WRITE_INPUT, "WRITE");
+		out(col(0, 4), 104.f, Store::R_OUTPUT, "R");
+		out(col(1, 4), 104.f, Store::G_OUTPUT, "G");
+		out(col(2, 4), 104.f, Store::B_OUTPUT, "B");
+		out(col(3, 4), 104.f, Store::LUMA_OUTPUT, "Y");
 	}
 };
 

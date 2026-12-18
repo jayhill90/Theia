@@ -8,3 +8,4 @@ build.log
 .DS_Store
 build.command
 publish.command
+docs/_*

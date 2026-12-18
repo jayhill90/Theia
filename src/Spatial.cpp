@@ -12,7 +12,7 @@ using namespace theia;
 
 struct Soften : TheiaModule {
 	enum ParamId { AMOUNT_PARAM, WIDTH_PARAM, PARAMS_LEN };
-	enum InputId { CV_INPUT, IN_INPUT, INPUTS_LEN = IN_INPUT + 3 };
+	enum InputId { CV_INPUT, IN_INPUT, WIDTH_INPUT = IN_INPUT + 3, INPUTS_LEN };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
 
@@ -21,6 +21,7 @@ struct Soften : TheiaModule {
 		configParam(AMOUNT_PARAM, -1.f, 1.f, 0.5f, "Enhance < > soften");
 		configParam(WIDTH_PARAM, 0.f, 1.f, 0.3f, "Filter width");
 		configInput(CV_INPUT, "Amount");
+		configInput(WIDTH_INPUT, "Filter width");
 		for (int i = 0; i < 3; i++) {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Filtered %d", i + 1));
@@ -35,7 +36,8 @@ struct Soften : TheiaModule {
 		std::string f = b.func(this, IN_INPUT + i);
 		// tap spacing: 1 px .. 3% of the line
 		std::string d = b.shared(this, "d", "vec2", [&]() {
-			return "vec2(1.0 / uRes.x + 0.03 * " + b.par(this, WIDTH_PARAM) + " * " + b.par(this, WIDTH_PARAM) + ", 0.0)";
+			std::string wd = b.tmp("clamp(" + b.par(this, WIDTH_PARAM) + " + " + b.in(this, WIDTH_INPUT) + ", 0.0, 1.0)");
+			return "vec2(1.0 / uRes.x + 0.03 * " + wd + " * " + wd + ", 0.0)";
 		});
 		std::string a = b.shared(this, "a", "float", [&]() {
 			return "clamp(" + b.par(this, AMOUNT_PARAM) + " + " + b.in(this, CV_INPUT) + ", -1.0, 1.0)";
@@ -51,7 +53,8 @@ struct SoftenWidget : TheiaWidget {
 		begin(module, 8, "SOFTEN", ACC_SPACE);
 		knob(col(0, 2), 27.f, Soften::AMOUNT_PARAM, "SHARP SOFT");
 		knob(col(1, 2), 27.f, Soften::WIDTH_PARAM, "WIDTH");
-		in(col(0, 2), 46.f, Soften::CV_INPUT, "AMT CV");
+		in(col(0, 2), 45.f, Soften::CV_INPUT, "CV");
+		in(col(1, 2), 45.f, Soften::WIDTH_INPUT, "CV");
 		divider(55.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 68.f + 18.f * i;
@@ -67,7 +70,7 @@ Model* modelSoften = createModel<Soften, SoftenWidget>("Soften");
 
 struct Bent : TheiaModule {
 	enum ParamId { DRIVE_PARAM, DELAY_PARAM, RING_PARAM, PARAMS_LEN };
-	enum InputId { CV_INPUT, IN_INPUT, INPUTS_LEN = IN_INPUT + 3 };
+	enum InputId { CV_INPUT, IN_INPUT, DELAY_INPUT = IN_INPUT + 3, RING_INPUT, INPUTS_LEN };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
 
@@ -77,6 +80,8 @@ struct Bent : TheiaModule {
 		configParam(DELAY_PARAM, 0.f, 1.f, 0.2f, "Delay");
 		configParam(RING_PARAM, 0.f, 1.f, 0.f, "Ringing");
 		configInput(CV_INPUT, "Drive");
+		configInput(DELAY_INPUT, "Delay");
+		configInput(RING_INPUT, "Ringing");
 		for (int i = 0; i < 3; i++) {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Bent %d", i + 1));
@@ -90,7 +95,8 @@ struct Bent : TheiaModule {
 			return "0.0";
 		std::string f = b.func(this, IN_INPUT + i);
 		std::string d = b.shared(this, "d", "vec2", [&]() {
-			return "vec2(1.0 / uRes.x + 0.12 * " + b.par(this, DELAY_PARAM) + " * " + b.par(this, DELAY_PARAM) + ", 0.0)";
+			std::string dl = b.tmp("clamp(" + b.par(this, DELAY_PARAM) + " + " + b.in(this, DELAY_INPUT) + ", 0.0, 1.0)");
+			return "vec2(1.0 / uRes.x + 0.12 * " + dl + " * " + dl + ", 0.0)";
 		});
 		std::string g = b.shared(this, "g", "float", [&]() {
 			return "12.0 * max(" + b.par(this, DRIVE_PARAM) + " + " + b.in(this, CV_INPUT) + ", 0.0)";
@@ -99,17 +105,19 @@ struct Bent : TheiaModule {
 		std::string c1 = b.tmp(f + "(p - " + d + ")");
 		std::string c2 = b.tmp(f + "(p - 2.0 * " + d + ")");
 		// edge signal overdriven back into the picture, with an echo of itself, then folded like a clipping op-amp that wraps
-		return "fold(" + c + " + " + g + " * (" + c + " - " + c1 + ") + 4.0 * " + b.par(this, RING_PARAM) + " * (" + c1 + " - " + c2 + ") * sin(40.0 * " + c2 + "))";
+		return "fold(" + c + " + " + g + " * (" + c + " - " + c1 + ") + 4.0 * max(" + b.par(this, RING_PARAM) + " + " + b.in(this, RING_INPUT) + ", 0.0) * (" + c1 + " - " + c2 + ") * sin(40.0 * " + c2 + "))";
 	}
 };
 
 struct BentWidget : TheiaWidget {
 	BentWidget(Bent* module) {
 		begin(module, 8, "BENT", ACC_SPACE);
-		knob(col(0, 2), 27.f, Bent::DRIVE_PARAM, "DRIVE");
-		knob(col(1, 2), 27.f, Bent::DELAY_PARAM, "DELAY");
-		in(col(0, 2), 46.f, Bent::CV_INPUT, "DRV CV");
-		smallKnob(col(1, 2), 46.f, Bent::RING_PARAM, "RING");
+		smallKnob(col(0, 3), 26.f, Bent::DRIVE_PARAM, "DRIVE");
+		smallKnob(col(1, 3), 26.f, Bent::DELAY_PARAM, "DELAY");
+		smallKnob(col(2, 3), 26.f, Bent::RING_PARAM, "RING");
+		in(col(0, 3), 43.f, Bent::CV_INPUT, "CV");
+		in(col(1, 3), 43.f, Bent::DELAY_INPUT, "CV");
+		in(col(2, 3), 43.f, Bent::RING_INPUT, "CV");
 		divider(55.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 68.f + 18.f * i;

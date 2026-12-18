@@ -90,7 +90,7 @@ Model* modelProc = createModel<Proc, ProcWidget>("Proc");
 
 struct Key : TheiaModule {
 	enum ParamId { THRESH_PARAM, SOFT_PARAM, PARAMS_LEN };
-	enum InputId { IN_INPUT, THRESH_INPUT, INPUTS_LEN };
+	enum InputId { IN_INPUT, THRESH_INPUT, SOFT_INPUT, INPUTS_LEN };
 	enum OutputId { KEY_OUTPUT, INV_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -100,6 +100,7 @@ struct Key : TheiaModule {
 		configParam(SOFT_PARAM, 0.f, 0.5f, 0.f, "Softness (0 = hard key)");
 		configInput(IN_INPUT, "Signal");
 		configInput(THRESH_INPUT, "Threshold");
+		configInput(SOFT_INPUT, "Softness");
 		configOutput(KEY_OUTPUT, "Key");
 		configOutput(INV_OUTPUT, "Inverted key");
 		initTaps();
@@ -108,7 +109,7 @@ struct Key : TheiaModule {
 	std::string emit(Builder& b, int o) override {
 		std::string v = b.shared(this, "k", "float", [&]() {
 			std::string t = "(" + b.par(this, THRESH_PARAM) + " + " + b.in(this, THRESH_INPUT) + ")";
-			std::string s = "(" + b.par(this, SOFT_PARAM) + " + 0.0005)";
+			std::string s = "(max(" + b.par(this, SOFT_PARAM) + " + 0.5 * " + b.in(this, SOFT_INPUT) + ", 0.0) + 0.0005)";
 			return "smoothstep(" + t + " - " + s + ", " + t + " + " + s + ", " + b.in(this, IN_INPUT) + ")";
 		});
 		return o == KEY_OUTPUT ? v : "1.0 - " + v;
@@ -118,9 +119,10 @@ struct Key : TheiaModule {
 struct KeyWidget : TheiaWidget {
 	KeyWidget(Key* module) {
 		begin(module, 6, "KEY", ACC_PROC);
-		knob(col(0, 1), 27.f, Key::THRESH_PARAM, "THRESHOLD");
-		smallKnob(col(0, 2), 47.f, Key::SOFT_PARAM, "SOFT");
-		in(col(1, 2), 47.f, Key::THRESH_INPUT, "THR CV");
+		smallKnob(col(0, 2), 26.f, Key::THRESH_PARAM, "THRESH");
+		smallKnob(col(1, 2), 26.f, Key::SOFT_PARAM, "SOFT");
+		in(col(0, 2), 43.f, Key::THRESH_INPUT, "CV");
+		in(col(1, 2), 43.f, Key::SOFT_INPUT, "CV");
 		in(col(0, 1), 68.f, Key::IN_INPUT, "IN");
 		out(col(0, 2), 100.f, Key::KEY_OUTPUT, "KEY");
 		out(col(1, 2), 100.f, Key::INV_OUTPUT, "INV");
@@ -355,7 +357,7 @@ Model* modelFolds = createModel<Folds, FoldsWidget>("Folds");
 
 struct Curves : TheiaModule {
 	enum ParamId { CURVE_PARAM, PARAMS_LEN = CURVE_PARAM + 3 };
-	enum InputId { IN_INPUT, INPUTS_LEN = IN_INPUT + 3 };
+	enum InputId { IN_INPUT, CV_INPUT = IN_INPUT + 3, INPUTS_LEN = CV_INPUT + 3 };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
 
@@ -364,6 +366,7 @@ struct Curves : TheiaModule {
 		for (int i = 0; i < 3; i++) {
 			configParam(CURVE_PARAM + i, -1.f, 1.f, 0.f, string::f("Curve %d (exp < linear > log)", i + 1));
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
+			configInput(CV_INPUT + i, string::f("Curve %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Shaped %d", i + 1));
 		}
 		initTaps();
@@ -371,7 +374,7 @@ struct Curves : TheiaModule {
 
 	std::string emit(Builder& b, int o) override {
 		int i = clamp(o, 0, 2);
-		return "pow(clamp(" + b.in(this, IN_INPUT + i) + ", 0.0, 1.0), exp2(-3.0 * " + b.par(this, CURVE_PARAM + i) + "))";
+		return "pow(clamp(" + b.in(this, IN_INPUT + i) + ", 0.0, 1.0), exp2(-3.0 * (" + b.par(this, CURVE_PARAM + i) + " + " + b.in(this, CV_INPUT + i) + ")))";
 	}
 };
 
@@ -380,9 +383,10 @@ struct CurvesWidget : TheiaWidget {
 		begin(module, 8, "CURVES", ACC_PROC);
 		for (int i = 0; i < 3; i++) {
 			float y = 30.f + 30.f * i;
-			smallKnob(col(0, 3), y, Curves::CURVE_PARAM + i, "EXP LOG");
-			in(col(1, 3), y, Curves::IN_INPUT + i, "IN");
-			out(col(2, 3), y, Curves::OUT_OUTPUT + i, "OUT");
+			smallKnob(col(0, 4), y, Curves::CURVE_PARAM + i, "CURVE");
+			in(col(1, 4), y, Curves::CV_INPUT + i, "CV");
+			in(col(2, 4), y, Curves::IN_INPUT + i, "IN");
+			out(col(3, 4), y, Curves::OUT_OUTPUT + i, "OUT");
 		}
 	}
 };
@@ -393,7 +397,7 @@ Model* modelCurves = createModel<Curves, CurvesWidget>("Curves");
 
 struct Compare : TheiaModule {
 	enum ParamId { THRESH_PARAM, PARAMS_LEN = THRESH_PARAM + 3 };
-	enum InputId { IN_INPUT, INPUTS_LEN = IN_INPUT + 3 };
+	enum InputId { IN_INPUT, CV_INPUT = IN_INPUT + 3, INPUTS_LEN = CV_INPUT + 3 };
 	enum OutputId { OUT_OUTPUT, AND_OUTPUT = OUT_OUTPUT + 3, OR_OUTPUT, XOR_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -402,6 +406,7 @@ struct Compare : TheiaModule {
 		for (int i = 0; i < 3; i++) {
 			configParam(THRESH_PARAM + i, 0.f, 1.f, 0.5f, string::f("Threshold %d", i + 1));
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
+			configInput(CV_INPUT + i, string::f("Threshold %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Comparator %d", i + 1));
 		}
 		configOutput(AND_OUTPUT, "AND of connected comparators");
@@ -412,7 +417,7 @@ struct Compare : TheiaModule {
 
 	std::string cmp(Builder& b, int i) {
 		return b.shared(this, string::f("c%d", i), "float", [&]() {
-			return "step(" + b.par(this, THRESH_PARAM + i) + ", " + b.in(this, IN_INPUT + i) + ")";
+			return "step(" + b.par(this, THRESH_PARAM + i) + " + " + b.in(this, CV_INPUT + i) + ", " + b.in(this, IN_INPUT + i) + ")";
 		});
 	}
 
@@ -444,9 +449,10 @@ struct CompareWidget : TheiaWidget {
 		begin(module, 8, "COMPARE", ACC_PROC);
 		for (int i = 0; i < 3; i++) {
 			float y = 28.f + 24.f * i;
-			smallKnob(col(0, 3), y, Compare::THRESH_PARAM + i, "THR");
-			in(col(1, 3), y, Compare::IN_INPUT + i, "IN");
-			out(col(2, 3), y, Compare::OUT_OUTPUT + i, "OUT");
+			smallKnob(col(0, 4), y, Compare::THRESH_PARAM + i, "THR");
+			in(col(1, 4), y, Compare::CV_INPUT + i, "CV");
+			in(col(2, 4), y, Compare::IN_INPUT + i, "IN");
+			out(col(3, 4), y, Compare::OUT_OUTPUT + i, "OUT");
 		}
 		divider(90.f);
 		out(col(0, 3), 104.f, Compare::AND_OUTPUT, "AND");

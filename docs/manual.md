@@ -1,0 +1,1102 @@
+# Theia manual
+
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with fifteen patches you can open and take apart.
+
+- [How Theia works](#how-theia-works)
+- [Your first patch](#your-first-patch)
+- [Modules](#modules)
+  - System: [Sync](#sync), [Output](#output)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Color](#color)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Mult](#mult), [Matrix](#matrix), [Combine](#combine), [Keyer](#keyer)
+  - Shaping: [Scale](#scale), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
+  - Colour: [Proc Amp](#proc-amp), [Component](#component)
+  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
+  - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
+  - Audio to video: [Spectrum](#spectrum)
+- [Patches](#patches)
+- [Making a patch follow your music](#making-a-patch-follow-your-music)
+- [If something looks wrong](#if-something-looks-wrong)
+
+## How Theia works
+
+**Signals.** A cable between two Theia modules carries one picture signal: a brightness for every point on the screen. Black is 0 V and white is 5 V. Colour is made at the very end, by patching three signals into the R, G and B inputs of Output.
+
+**Position makes pattern.** A horizontal ramp is a signal that is dark on the left and bright on the right. Almost everything else is made by bending, folding, comparing and mixing signals like that.
+
+**Ordinary Rack signals work too.** Any Theia input accepts LFOs, envelopes, sequencers and audio. The signal is spread down the picture, one frame of it from top to bottom, so a slow LFO changes the whole frame and an audio-rate signal draws horizontal bars. 5 V counts as white; use Scale for bipolar or 0 to 10 V sources.
+
+**Voltages on video cables.** Each patched video output also carries a real voltage, a scan of its signal from the top-left corner to the bottom-right once per frame. That is what lights the cables, and it lets you send video signals to scopes and audio modules.
+
+**Output runs everything.** The picture is computed on the graphics card by the Output module. A patch with no Output module does nothing, and its cables stay dark.
+
+**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll) respond to CV only, not to video signals.
+
+**Loops.** A cable loop between video modules is cut and reads as black. For feedback use Feedback or Store, which hand back the previous frame.
+
+## Your first patch
+
+1. Add **Output** and **VCO** from the Theia brand in the module browser.
+2. Patch the VCO's **SIN** output to Output's **R** input. Vertical bars appear on Output's screen.
+3. Turn **FREQ**. Flip **RANGE** and **SYNC** to **V** for horizontal bars.
+4. Add **Ramps** and patch **H** to Output's **B** input, then a second VCO to **G**. You now have a colour picture.
+5. Press **WINDOW** on Output to see it full size.
+
+## Modules
+
+### System
+
+#### Sync
+
+<img src="modules/Sync.png" alt="Sync panel" height="380" align="right">
+
+Sets the video format for the whole patch and gives ordinary Rack modules frame-locked signals to follow. You only need one. Without a Sync module the patch runs at 1280x720, 60 fps.
+
+Controls
+- **FORMAT**: 720p 60, 1080p 60, 1080p 30, NTSC 640x480 59.94, PAL 768x576 50, 4:3 1440x1080, square 1080, vertical 1080x1920. The two readouts show the size and frame rate.
+
+Outputs
+- **FRAME**: 10 V pulse at the start of every frame.
+- **RAMP**: 0 to 10 V ramp over each frame.
+- **FIELD**: gate that alternates every frame.
+- **V/OCT**: the frame rate as a pitch voltage.
+
+Tips
+- All four outputs are normal CV for audio modules, not video. Use FRAME to hard-sync an audio oscillator, or V/OCT to tune one to the frame rate; its waveform then stands still when patched into a Theia input.
+- Higher formats cost more GPU time. If Rack's frame rate drops, try 720p.
+
+<br clear="right">
+
+#### Output
+
+<img src="modules/Output.png" alt="Output panel" height="380" align="right">
+
+Turns three signals into the final colour picture, shows it, and sends it out of Rack. Every patch needs one: it is the module that actually runs the video.
+
+Controls
+- **WINDOW**: opens a separate output window you can drag to any display.
+- **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
+- **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
+- **SYPHON**: publishes the picture to other Mac apps (local Intel-Mac builds only).
+- **Right-click menu**: fullscreen display, VSync, codec (H.264 or ProRes), recordings folder, ffmpeg location.
+
+Inputs
+- **R, G, B**: red, green and blue. With only R patched the picture is monochrome.
+- **AUDIO L, R**: audio to include in recordings.
+
+Tips
+- Recording needs ffmpeg installed on the computer. Files go to Movies/Theia (or Videos/Theia).
+- The picture is rendered at Rack's screen frame rate, so a low setting in View > Frame rate makes video and recordings choppy.
+
+<br clear="right">
+
+### Generators
+
+#### Ramps
+
+<img src="modules/Ramps.png" alt="Ramps panel" height="380" align="right">
+
+The basic position signals: a horizontal ramp that goes from black at the left to white at the right, and a vertical ramp from black at the top to white at the bottom. Most patterns start here.
+
+Controls
+- **H PHASE, V PHASE**: slide the ramp along and wrap it around.
+
+Inputs
+- **CV** (x2): phase modulation.
+
+Outputs
+- **H, V**: the ramps.
+- **H INV, V INV**: reversed.
+- **H TRI, V TRI**: triangle versions, bright in the middle.
+
+Tips
+- A ramp into Key gives a wipe. A ramp into a VCO's V/OCT input bends its bars.
+
+<br clear="right">
+
+#### VCO
+
+<img src="modules/VCO.png" alt="VCO panel" height="380" align="right">
+
+The video oscillator. At line-rate frequencies it draws vertical bars, at frame-rate frequencies horizontal bars, and below that it fades the whole screen. The readout shows the frequency.
+
+Controls
+- **FREQ, FINE**: frequency.
+- **PW**: pulse width.
+- **RANGE**: H (10 kHz to 10 MHz, vertical bars), V (20 Hz to 20 kHz, horizontal bars), LO (0.02 to 20 Hz).
+- **SYNC**: H restarts the wave on every line, V on every frame, FREE lets it run. Synced patterns stand still; free ones drift and roll.
+- **FM AMT**: amount for the FM input.
+
+Inputs
+- **FM**: from a CV source it changes the frequency; from a video source it bends the phase (see Wobble).
+- **V/OCT**: 1 V/oct from CV, or direct phase modulation from video.
+- **PW**: pulse width.
+
+Outputs
+- **SIN, TRI, RAMP, PULSE**.
+
+Tips
+- For steady vertical bars use RANGE H with SYNC H. For steady horizontal bars use RANGE V with SYNC V.
+- PULSE is the natural clock for Counter, Shift and Latch.
+
+<br clear="right">
+
+#### Quad
+
+<img src="modules/Quad.png" alt="Quad panel" height="380" align="right">
+
+A sine oscillator with four outputs a quarter-turn apart. Mostly used slow, as a pair of LFOs that move something in a circle.
+
+Controls
+- **FREQ**, **RANGE** (same three ranges as VCO).
+
+Inputs
+- **V/OCT**.
+
+Outputs
+- **0, 90, 180, 270**: the four phases.
+
+Tips
+- Patch 0 and 90 into a module's X and Y inputs to orbit it (see Feedback comet).
+
+<br clear="right">
+
+#### Polar
+
+<img src="modules/Polar.png" alt="Polar panel" height="380" align="right">
+
+Position signals measured around and outward from a point instead of across and down: an angle ramp that sweeps around the centre, and a radius ramp that grows outward.
+
+Controls
+- **X, Y**: move the centre.
+- **SPIN**: rotate the angle ramp.
+- **REPEATS**: how many times the angle ramp repeats around the circle (1 to 12).
+
+Inputs
+- **X, Y, SPIN** and **REPEATS** CV.
+
+Outputs
+- **ANGLE**, **RADIUS**, **ANG TRI** (angle triangle, no seam), **CONE** (inverted radius).
+
+Tips
+- RADIUS into Folds gives rings. ANGLE into Color's hue gives a colour wheel.
+
+<br clear="right">
+
+#### Shapes
+
+<img src="modules/Shapes.png" alt="Shapes panel" height="380" align="right">
+
+Draws one shape that morphs from diamond through circle to square.
+
+Controls
+- **X, Y, SIZE**: position and size.
+- **SHAPE**: diamond, circle (centre), square.
+- **ASPECT**: tall to wide.
+- **SOFT**: edge softness.
+
+Inputs
+- A CV jack under each of the six knobs.
+- **H IN, V IN**: optional ramps to draw the shape with, in place of the built-in ones.
+
+Outputs
+- **SHAPE**, **INV**, **GRAD** (a gradient, bright at the centre).
+
+Tips
+- Whatever you feed H IN and V IN decides where the shape is drawn: Rotate turns it, Drift moves it, Grid pixelates it, and a wobbling VCO melts it.
+
+<br clear="right">
+
+#### Drift
+
+<img src="modules/Drift.png" alt="Drift panel" height="380" align="right">
+
+Ramps that scroll by themselves at a speed you set.
+
+Controls
+- **H SPEED, V SPEED**: direction and speed, up to four screens per second.
+- **RESET**: back to the start position.
+
+Inputs
+- **CV** (x2): speed, CV only.
+
+Outputs
+- **H, V, H TRI, V TRI**.
+
+Tips
+- Into Shapes' H IN and V IN it carries the shape across the screen.
+
+<br clear="right">
+
+#### Noise
+
+<img src="modules/Noise.png" alt="Noise panel" height="380" align="right">
+
+Video static.
+
+Controls
+- **GRAIN**: size of the noise blocks, 1 to 64 pixels.
+- **DENS**: how much of the SNOW output is white.
+- **RATE**: how often the pattern changes, down to frozen.
+
+Inputs
+- **GRAIN, DENS** and **RATE** CV.
+
+Outputs
+- **NOISE** (grey levels), **SNOW** (black and white), **LINES** (one value per row).
+
+<br clear="right">
+
+#### Grid
+
+<img src="modules/Grid.png" alt="Grid panel" height="380" align="right">
+
+A low-resolution pattern instrument. It divides the screen into cells and computes a number for each cell from its column and row, the way early computer graphics did.
+
+Controls
+- **CELLS**: 2 to about 160 cells across.
+- **PATT**: X xor Y, X and Y, X or Y, X times Y, and four that animate with an internal counter.
+- **BITS**: which three bits of the result go to the bit outputs.
+- **SPEED**: counter speed and direction.
+
+Inputs
+- A CV jack under each knob.
+- **X IN, Y IN**: optional ramps in place of the built-in ones.
+
+Outputs
+- **X, Y**: stepped ramps.
+- **LEVEL**: the pattern as 256 grey levels.
+- **BIT C, B, A**: three bits of the pattern, for colour.
+
+Tips
+- The X and Y outputs pixelate anything that accepts ramps, such as Shapes or Rotate.
+
+<br clear="right">
+
+#### Trace
+
+<img src="modules/Trace.png" alt="Trace panel" height="380" align="right">
+
+Draws a signal as a waveform, like an oscilloscope. It shows one video frame of the input from left to right.
+
+Controls
+- **HGT** (height), **POS** (where 0 V sits), **THK** (line thickness).
+
+Inputs
+- **IN**: audio, CV or video.
+- A CV jack under each knob.
+
+Outputs
+- **LINE**, **FILL** (white below the waveform).
+
+Tips
+- One frame is about 16 ms, so low notes show only a cycle or two. An audio oscillator synced to Sync's FRAME output stands still.
+
+<br clear="right">
+
+#### Color
+
+<img src="modules/Color.png" alt="Color panel" height="380" align="right">
+
+Three steady levels, for flat colours and offsets.
+
+Controls
+- **HSB / RGB**: whether the knobs set red, green, blue or hue, saturation, brightness.
+- **R/H, G/S, B/B**.
+
+Inputs
+- One CV per knob.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- In HSB mode, patch any signal into the hue input to turn its grey levels into rainbow colours.
+
+<br clear="right">
+
+### Mixing and keying
+
+#### Fader
+
+<img src="modules/Fader.png" alt="Fader panel" height="380" align="right">
+
+Crossfades between two signals. With CV it is a voltage-controlled mixer; with a key signal as CV it becomes a keyer.
+
+Controls
+- **A <> B**: the fade.
+- **AMT**: CV amount, can be negative.
+
+Inputs
+- **A, B**, **CV**.
+
+Outputs
+- **OUT**.
+
+Tips
+- With nothing in B it is a VCA for A.
+
+<br clear="right">
+
+#### Proc
+
+<img src="modules/Proc.png" alt="Proc panel" height="380" align="right">
+
+Gain and offset for one signal: contrast, brightness and inversion.
+
+Controls
+- **GAIN**: -2 to 2. Negative values invert.
+- **BIAS**: brightness offset.
+
+Inputs
+- **IN**, **CV** for gain and bias.
+
+Outputs
+- **OUT** (clipped to 0 to 5 V), **INV**.
+
+Tips
+- A gain just under 1 in a feedback loop makes trails fade out.
+
+<br clear="right">
+
+#### Key
+
+<img src="modules/Key.png" alt="Key panel" height="380" align="right">
+
+Turns a signal into a key: white where the signal is above the threshold, black where it is below.
+
+Controls
+- **THRESH**
+- **SOFT**: 0 gives a hard edge.
+
+Inputs
+- **IN**; **CV** for threshold and softness.
+
+Outputs
+- **KEY**, **INV**.
+
+Tips
+- Send KEY to Fader's CV input to cut between two pictures along that edge.
+
+<br clear="right">
+
+#### Mult
+
+<img src="modules/Multiply.png" alt="Mult panel" height="380" align="right">
+
+Multiplies two signals.
+
+Controls
+- **RING / UNI**: UNI is plain A x B (black wherever either is black). RING multiplies around mid grey, like a ring modulator.
+
+Inputs
+- **A, B**.
+
+Outputs
+- **A x B**.
+
+<br clear="right">
+
+#### Matrix
+
+<img src="modules/Matrix.png" alt="Matrix panel" height="380" align="right">
+
+A 3-in, 3-out mixer. Each output has its own knob for each input. With one pattern per input and R, G, B on the outputs it is a colourizer.
+
+Controls
+- Nine knobs, -1 to 1. Row = output, column = input. The default passes A, B, C straight through.
+
+Inputs
+- **A, B, C**.
+
+Outputs
+- **1, 2, 3**.
+
+<br clear="right">
+
+#### Combine
+
+<img src="modules/Combine.png" alt="Combine panel" height="380" align="right">
+
+Four ways of combining two signals at once.
+
+Inputs
+- **A, B**.
+
+Outputs
+- **MIN** (darker of the two), **MAX** (lighter), **SUM**, **DIFF** (difference).
+
+Tips
+- MAX overlays shapes; MIN keeps only where they overlap.
+
+<br clear="right">
+
+#### Keyer
+
+<img src="modules/Keyer.png" alt="Keyer panel" height="380" align="right">
+
+Places an RGB foreground over an RGB background.
+
+Controls
+- **MODE**: EXT uses the EXT KEY input, LUM keys on the foreground's brightness, CHR keys out a colour.
+- **THRESH, SOFT**
+- **HUE**: the colour removed in CHR mode.
+- **INVERT**
+
+Inputs
+- **FG R, G, B**, **BG R, G, B**, **EXT KEY**; **CV** for threshold, softness and hue.
+
+Outputs
+- **KEY** (white = foreground), **R, G, B**.
+
+<br clear="right">
+
+### Shaping
+
+#### Scale
+
+<img src="modules/Scale.png" alt="Scale panel" height="380" align="right">
+
+Converts ordinary Rack voltage ranges to the 0 to 5 V video range. Four channels.
+
+Controls
+- One switch per channel: **0-5** passes through, **+/-5** maps bipolar signals, **0-10** halves.
+
+Inputs
+- **IN** x4.
+
+Outputs
+- **OUT** x4.
+
+Tips
+- Use the middle position for audio and bipolar LFOs so their negative half is not lost.
+
+<br clear="right">
+
+#### Folds
+
+<img src="modules/Folds.png" alt="Folds panel" height="380" align="right">
+
+Three wave folders. As gain rises the signal folds back on itself, so one ramp becomes many bands.
+
+Controls
+- **FOLD**: gain, 1 to 12.
+
+Inputs
+- **IN**, **CV**.
+
+Outputs
+- **OUT**.
+
+<br clear="right">
+
+#### Curves
+
+<img src="modules/Curves.png" alt="Curves panel" height="380" align="right">
+
+Three curve shapers: bend the mid-tones darker or lighter without moving black and white.
+
+Controls
+- One knob per channel, exponential to logarithmic.
+
+Inputs
+- **IN** and **CV** per channel.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Compare
+
+<img src="modules/Compare.png" alt="Compare panel" height="380" align="right">
+
+Three comparators plus logic on their results.
+
+Controls
+- **THR** per channel.
+
+Inputs
+- **IN** and threshold **CV** per channel.
+
+Outputs
+- **OUT** x3, and **AND, OR, XOR** of the channels that are patched.
+
+<br clear="right">
+
+#### Poster
+
+<img src="modules/Poster.png" alt="Poster panel" height="380" align="right">
+
+Reduces smooth signals to a few flat levels. Three channels share one setting.
+
+Controls
+- **LEVELS**: 2 to 8.
+
+Inputs
+- **CV**, **IN** x3.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Rectify
+
+<img src="modules/Rectify.png" alt="Rectify panel" height="380" align="right">
+
+Adds two signals and folds the result around mid grey. Three channels.
+
+Inputs
+- **A, B** per channel.
+
+Outputs
+- **OUT** per channel.
+
+Tips
+- Two sine VCOs into one channel give the classic plasma pattern.
+
+<br clear="right">
+
+#### Bits
+
+<img src="modules/Bits.png" alt="Bits panel" height="380" align="right">
+
+Splits a signal into three on/off bit signals, and builds a signal back from three bits.
+
+Inputs
+- **IN**; and **4, 2, 1** in the lower section.
+
+Outputs
+- **4, 2, 1** bit outputs; **OUT** (8 levels).
+
+Tips
+- Cross the bits over between the two sections to scramble a ramp's levels.
+
+<br clear="right">
+
+#### Slices
+
+<img src="modules/Slices.png" alt="Slices panel" height="380" align="right">
+
+Splits the brightness range into five bands. Each output is white only where the input falls in its band.
+
+Controls
+- **SHIFT**: slides the bands through the levels (wraps around).
+- **SOFT**.
+
+Inputs
+- **IN**; **CV** for shift (left) and softness (right).
+
+Outputs
+- **1 to 5**.
+
+Tips
+- Feed three of the bands to Matrix for a different colour per band.
+
+<br clear="right">
+
+### Colour
+
+#### Proc Amp
+
+<img src="modules/ProcAmp.png" alt="Proc Amp panel" height="380" align="right">
+
+Brightness, contrast, saturation and hue for a whole RGB picture.
+
+Controls
+- **BRIGHT, CONTR, SAT, HUE**.
+
+Inputs
+- A CV for each; **R, G, B IN**.
+
+Outputs
+- **R, G, B**.
+
+<br clear="right">
+
+#### Component
+
+<img src="modules/Component.png" alt="Component panel" height="380" align="right">
+
+Converts RGB to luma and two colour-difference signals, and back.
+
+Inputs
+- **R, G, B** (top section); **Y, Pb, Pr** (bottom).
+
+Outputs
+- **Y, Pb, Pr**; **R, G, B**.
+
+Tips
+- Process Y alone to change brightness without touching colour, or swap Pb and Pr for false colour.
+
+<br clear="right">
+
+### Spatial and memory
+
+#### Soften
+
+<img src="modules/Soften.png" alt="Soften panel" height="380" align="right">
+
+Blurs or sharpens horizontally. Three channels share the controls.
+
+Controls
+- **SHARP / SOFT**: left of centre sharpens edges, right blurs.
+- **WIDTH**: how wide the effect reaches.
+
+Inputs
+- A **CV** under each knob; **IN** x3.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Edges
+
+<img src="modules/Edges.png" alt="Edges panel" height="380" align="right">
+
+Keeps only where the picture changes from left to right. Three channels.
+
+Controls
+- **WIDTH, GAIN**
+- **EDGE / HPF**: EDGE gives bright outlines on black; HPF gives a relief effect around mid grey.
+
+Inputs
+- **W CV**, **G CV** (width and gain); **IN** x3.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Bent
+
+<img src="modules/Bent.png" alt="Bent panel" height="380" align="right">
+
+An enhancer pushed until it misbehaves: echoes, ringing and wrap-around at edges. Three channels.
+
+Controls
+- **DRIVE, DELAY, RING**.
+
+Inputs
+- A **CV** under each knob; **IN** x3.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Rotate
+
+<img src="modules/Rotate.png" alt="Rotate panel" height="380" align="right">
+
+Rotates, zooms and shifts a pair of ramps.
+
+Controls
+- **ANGLE, ZOOM, X, Y**
+- **WRAP**: tile the result.
+
+Inputs
+- A CV jack under each knob; **H IN, V IN** (optional).
+
+Outputs
+- **H, V**.
+
+Tips
+- Feed its outputs to Shapes or Grid to turn, scale or tile what they draw.
+
+<br clear="right">
+
+#### Feedback
+
+<img src="modules/Feedback.png" alt="Feedback panel" height="380" align="right">
+
+Gives you the previous frame of the Output picture, optionally zoomed, rotated and shifted. Mixing it back into the picture makes video feedback.
+
+Controls
+- **ZOOM, ROTATE, X, Y**.
+
+Inputs
+- A CV for each.
+
+Outputs
+- **R, G, B, Y** (luma).
+
+Tips
+- Always lose a little brightness on the way round (Proc with gain below 1) or the screen fills up.
+
+<br clear="right">
+
+#### Store
+
+<img src="modules/Store.png" alt="Store panel" height="380" align="right">
+
+A frame buffer: a picture memory you can hold, paint into and scroll.
+
+Controls
+- **PERS**: how long stored picture lasts where nothing new is written.
+- **MOSAIC**: pixelates playback.
+- **SCRL X, SCRL Y**: slide the stored picture.
+- **FREEZE**.
+
+Inputs
+- **R, G, B IN**; **WRITE**: a key that decides where the input is stored (unpatched = everywhere); **FRZ CV**; a CV jack under each knob.
+
+Outputs
+- **R, G, B, Y**.
+
+Tips
+- Its outputs are one frame late, so they can be patched back into its own inputs.
+
+<br clear="right">
+
+#### Source
+
+<img src="modules/Image.png" alt="Source panel" height="380" align="right">
+
+Plays a still image or a looping video file.
+
+Controls
+- **ZOOM, X, Y**
+- **Right-click menu**: Load image or video, Restart video, Clear.
+
+Inputs
+- **ZOOM, X, Y** CV.
+
+Outputs
+- **R, G, B, Y**.
+
+Tips
+- Video needs ffmpeg installed and plays without sound.
+
+<br clear="right">
+
+### Digital logic
+
+#### Logic
+
+<img src="modules/Logic.png" alt="Logic panel" height="380" align="right">
+
+Gates for two on/off signals.
+
+Inputs
+- **A, B** (on above 2.5 V).
+
+Outputs
+- **AND, OR, XOR, NAND, NOR, XNOR**.
+
+<br clear="right">
+
+#### Counter
+
+<img src="modules/Counter.png" alt="Counter panel" height="380" align="right">
+
+Counts clock pulses across each line (or down each column) and starts again at the edge.
+
+Controls
+- **DOWN / UP**
+- **SCAN**: H counts along lines, V down columns.
+
+Inputs
+- **CLOCK**, **RESET**.
+
+Outputs
+- **8, 4, 2, 1** bits; **STAIRS** (16 steps).
+
+<br clear="right">
+
+#### Shift
+
+<img src="modules/Shift.png" alt="Shift panel" height="380" align="right">
+
+Passes the data input along four stages, one stage per clock pulse. Each stage is the picture delayed by one more clock.
+
+Controls
+- **SCAN**.
+
+Inputs
+- **CLOCK, DATA**.
+
+Outputs
+- **1 to 4**, **MIX**.
+
+<br clear="right">
+
+#### Latch
+
+<img src="modules/Latch.png" alt="Latch panel" height="380" align="right">
+
+Three sample-and-holds for on/off signals: each output takes the value of its data input at every clock pulse and holds it until the next.
+
+Controls
+- **SCAN**.
+
+Inputs
+- **CLOCK**; **D** x3.
+
+Outputs
+- **Q** x3, **NOT** x3.
+
+Tips
+- Counter, Shift and Latch work on a 96-step grid and use much more GPU time than other modules.
+
+<br clear="right">
+
+### Audio to video
+
+#### Spectrum
+
+<img src="modules/Spectrum.png" alt="Spectrum panel" height="380" align="right">
+
+Listens to audio and puts out five envelopes, one per frequency band, for making a patch move with the music. Its outputs are ordinary CV.
+
+Controls
+- **GAIN**, **DECAY**.
+
+Inputs
+- **AUDIO**; a CV jack under each knob.
+
+Outputs
+- **SUB, BASS, MID, HIGH, AIR** and **ALL**, each 0 to 5 V.
+
+Tips
+- Patch SUB to Shapes' SIZE for a shape that pumps with the kick.
+
+<br clear="right">
+
+## Patches
+
+Each patch below is a file in [`docs/patches`](patches). Download the `.vcv` file and open it in Rack with File > Open. The first image is the picture it makes; the second is the patch in Rack.
+
+### First light
+
+![First light output](patches/01-first-light-out.jpg)
+
+![First light patch](patches/01-first-light-rack.png)
+
+Patch file: [`01-first-light.vcv`](patches/01-first-light.vcv)
+
+The smallest patch that makes a picture. One VCO in its H range with H sync draws vertical bars; with only R patched, Output shows them in black and white.
+
+Things to try
+- Turn FREQ for more or fewer bars.
+- Flip RANGE and SYNC to V for horizontal bars.
+- Set SYNC to FREE and the bars start to drift.
+
+### Plaid
+
+![Plaid output](patches/02-plaid-out.jpg)
+
+![Plaid patch](patches/02-plaid-rack.png)
+
+Patch file: [`02-plaid.vcv`](patches/02-plaid.vcv)
+
+A different pattern on each colour channel: vertical bars on red, horizontal triangle bars on green, a left-to-right ramp on blue.
+
+Things to try
+- Swap which pattern feeds which colour.
+- Run the patterns through Matrix first to choose your own colours.
+
+### Wobble
+
+![Wobble output](patches/03-wobble-out.jpg)
+
+![Wobble patch](patches/03-wobble-rack.png)
+
+Patch file: [`03-wobble.vcv`](patches/03-wobble.vcv)
+
+One VCO bends another. The slow VCO (horizontal bars) goes into the fast VCO's FM input, which pushes its vertical bars sideways. Proc raises the contrast and supplies an inverted copy for blue.
+
+Things to try
+- FM AMT sets how far the bars bend.
+- Change the slow VCO's wave or speed.
+
+### Box wipe
+
+![Box wipe output](patches/04-wipe-out.jpg)
+
+![Box wipe patch](patches/04-wipe-rack.png)
+
+Patch file: [`04-wipe.vcv`](patches/04-wipe.vcv)
+
+Keying between two patterns. The two triangle ramps go through Combine's MIN output to make a box-shaped gradient, Key turns it into a hard-edged box, and that key drives Fader's CV to choose between two VCOs.
+
+Things to try
+- Key's THRESH sets the box size; SOFT blends the edge.
+- Use a single ramp in place of Combine for a plain left-to-right wipe.
+- Put an LFO into THR CV to animate it.
+
+### Colorizer
+
+![Colorizer output](patches/05-colorizer-out.jpg)
+
+![Colorizer patch](patches/05-colorizer-rack.png)
+
+Patch file: [`05-colorizer.vcv`](patches/05-colorizer.vcv)
+
+Colour from a single grey signal. Polar's radius goes through Folds to become rings, Slices splits the rings into brightness bands, and Matrix gives each band its own colour mix.
+
+Things to try
+- Turn SHIFT on Slices to cycle the colours.
+- The nine Matrix knobs are the palette.
+
+### Tunnel
+
+![Tunnel output](patches/06-tunnel-out.jpg)
+
+![Tunnel patch](patches/06-tunnel-rack.png)
+
+Patch file: [`06-tunnel.vcv`](patches/06-tunnel.vcv)
+
+A VCO driven by Polar. The angle signal shifts the VCO's phase and the radius bends it, so the bars wrap into a flower. Color in HSB mode turns the result into hue.
+
+Things to try
+- REPEATS on Polar sets the number of petals.
+- Put Quad into Polar's SPIN input to rotate it.
+
+### Shape over background
+
+![Shape over background output](patches/07-shape-key-out.jpg)
+
+![Shape over background patch](patches/07-shape-key-rack.png)
+
+Patch file: [`07-shape-key.vcv`](patches/07-shape-key.vcv)
+
+A full foreground, background and key patch. Rotate turns the ramps that Shapes draws with, and the shape becomes Keyer's external key. The foreground is a colour wheel (Polar into Color); the background is Noise on red and a Drift triangle on blue.
+
+Things to try
+- Turn Rotate's ANGLE, or patch Quad into its CV.
+- Switch Keyer's MODE to LUM or CHR to key from the foreground itself.
+
+### Feedback comet
+
+![Feedback comet output](patches/08-feedback-out.jpg)
+
+![Feedback comet patch](patches/08-feedback-rack.png)
+
+Patch file: [`08-feedback.vcv`](patches/08-feedback.vcv)
+
+Video feedback. Quad moves a soft dot in a circle. Feedback returns the previous frame slightly zoomed and rotated, Proc dims it, and Combine's MAX lays the dot over it, so the dot leaves a fading tail.
+
+Things to try
+- Feedback's ZOOM and ROTATE shape the tail.
+- Proc's GAIN sets how long it lasts; at 1.0 it never fades.
+
+### Trails
+
+![Trails output](patches/09-trails-out.jpg)
+
+![Trails patch](patches/09-trails-rack.png)
+
+Patch file: [`09-trails.vcv`](patches/09-trails.vcv)
+
+Store used as a paint buffer. Drift carries a circle across the screen. The circle is both the picture going into Store and its WRITE key, so only the circle is written and PERS decides how slowly the rest fades.
+
+Things to try
+- Lower PERS for shorter trails.
+- SCRL X and Y make the trail slide away.
+- Turn up MOSAIC.
+
+### Eight-bit
+
+![Eight-bit output](patches/10-eight-bit-out.jpg)
+
+![Eight-bit patch](patches/10-eight-bit-rack.png)
+
+Patch file: [`10-eight-bit.vcv`](patches/10-eight-bit.vcv)
+
+Grid's bit outputs straight into red and green give a blocky animated pattern. Its stepped X and Y ramps also feed Shapes, so the circle on blue is built from the same blocks.
+
+Things to try
+- Step through PATT and BITS.
+- CELLS changes the resolution of everything at once.
+
+### Logic and counting
+
+![Logic and counting output](patches/11-logic-out.jpg)
+
+![Logic and counting patch](patches/11-logic-rack.png)
+
+Patch file: [`11-logic.vcv`](patches/11-logic.vcv)
+
+Three VCO pulse outputs as digital signals. XOR of a vertical-bar and a horizontal-bar pulse makes a checkerboard (red). Counter counts the first VCO's pulses across each line and its STAIRS output makes stepped bars (green). Shift delays the checkerboard by four fast clock pulses (blue).
+
+Things to try
+- Flip the SCAN switches to V.
+- Try the other gate outputs on Logic.
+
+### Soft, sharp and bent
+
+![Soft, sharp and bent output](patches/12-edges-out.jpg)
+
+![Soft, sharp and bent patch](patches/12-edges-rack.png)
+
+Patch file: [`12-edges.vcv`](patches/12-edges.vcv)
+
+One rotated square through three spatial processors, one per colour: Soften blurs it on red, Edges outlines it on green, Bent distorts its gradient on blue.
+
+Things to try
+- These three only act horizontally, so vertical edges show the most.
+- Push Bent's DRIVE and RING.
+
+### Posterized plasma
+
+![Posterized plasma output](patches/13-plasma-out.jpg)
+
+![Posterized plasma patch](patches/13-plasma-rack.png)
+
+Patch file: [`13-plasma.vcv`](patches/13-plasma.vcv)
+
+Two sine VCOs, one across and one down, combined two ways. Rectify's output is posterized and becomes hue; Multiply's ring output becomes brightness. Quad slowly shifts both VCOs so the pattern flows.
+
+Things to try
+- LEVELS on Poster sets the number of colour steps.
+- Speed up Quad.
+
+### Chroma swap
+
+![Chroma swap output](patches/14-chroma-swap-out.jpg)
+
+![Chroma swap patch](patches/14-chroma-swap-rack.png)
+
+Patch file: [`14-chroma-swap.vcv`](patches/14-chroma-swap.vcv)
+
+Colour processing. The Plaid picture is converted to Y, Pb, Pr, the two colour signals are crossed over on the way back to RGB, and Proc Amp raises saturation and turns the hue.
+
+Things to try
+- Sweep HUE on Proc Amp.
+- Patch something else into Y for a different brightness under the same colour.
+
+### Trace and bits
+
+![Trace and bits output](patches/15-trace-bits-out.jpg)
+
+![Trace and bits patch](patches/15-trace-bits-rack.png)
+
+Patch file: [`15-trace-bits.vcv`](patches/15-trace-bits.vcv)
+
+Trace draws a VCO's sine as a line (red) and a fill (blue). Behind it, a ramp is split into bits and rebuilt with the outer two bits crossed over, which shuffles its eight steps (green).
+
+Things to try
+- Patch audio into Trace instead.
+- Cross the bit cables differently.
+
+## Making a patch follow your music
+
+These use ordinary Rack modules alongside Theia, so there is no patch file for them.
+
+- **Pump with the kick.** Send your mix to Spectrum's AUDIO input and patch SUB to SIZE on Shapes. Turn GAIN until the shape jumps on each kick, and DECAY to set how fast it falls back.
+- **Colour from the mix.** Patch Spectrum's MID and AIR outputs into Color's hue and brightness inputs.
+- **Draw the sound.** Patch an audio signal into Trace and send LINE to Output. POS at the centre puts 0 V mid-screen.
+- **Bars from pitch.** Patch an audio oscillator straight into Output or a Fader input. Its pitch sets the number of horizontal bars. Tune it with Sync's V/OCT output, or hard-sync it from FRAME, to make the bars stand still.
+- **Sequenced pictures.** Any gate or stepped CV works on any Theia CV input: a sequencer into Poster's LEVELS CV, Key's THR CV or Polar's SPIN changes the picture in time with the pattern.
+- **Record it.** Patch the same audio into Output's AUDIO L and R inputs before pressing RECORD so the file has sound.
+
+## If something looks wrong
+
+- **Black screen and dark cables.** Check there is an Output module and that something is patched to its R input.
+- **"SHADER ERROR" under the screen.** Theia could not build the picture for this patch. The details are in Rack's log.txt; please report them with the patch.
+- **Whole screen slowly fading instead of a pattern.** A VCO or Quad is in its LO range. Switch RANGE to H or V.
+- **CV seems to do nothing on a VCO.** Turn up FM AMT.
+- **Low frame rate.** Lower the format on Sync, remove Counter, Shift or Latch modules, or raise View > Frame rate in Rack.
+- **RECORD stops straight away.** ffmpeg was not found. Install it, or point to it from Output's right-click menu.

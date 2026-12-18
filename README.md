@@ -4,6 +4,8 @@ Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
+**[Read the manual](docs/manual.md)** for every module and fifteen example patches you can open in Rack.
+
 ## Examples
 
 These frames were rendered by Theia's engine in its headless test harness (the same shader graph and renderer the plugin uses in Rack), so they show the output picture, not the Rack interface.
