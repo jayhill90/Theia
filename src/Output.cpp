@@ -946,7 +946,7 @@ struct OutputWidget : TheiaWidget {
 	template <class TLight>
 	void latch(float x, float y, int param, int light, const std::string& text) {
 		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<TLight>>>(mm2px(Vec(x, y)), module, param, light));
-		label(x, y - 6.2f, text, 7.f);
+		label(x, y - LABEL_DY, text, 7.f);
 	}
 
 	OutputWidget(TheiaOutput* module) {
@@ -969,16 +969,18 @@ struct OutputWidget : TheiaWidget {
 		latch<RedLight>(col(2, 4), 85.f, TheiaOutput::REC_PARAM, TheiaOutput::REC_LIGHT, "RECORD");
 		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SYPHON");
 		divider(94.f);
-		in(col(0, 9), 108.f, TheiaOutput::R_INPUT, "R");
-		in(col(1, 9), 108.f, TheiaOutput::G_INPUT, "G");
-		in(col(2, 9), 108.f, TheiaOutput::B_INPUT, "B");
-		in(col(3, 9) + 1.5f, 108.f, TheiaOutput::L_INPUT, "AUD L");
-		in(col(4, 9) + 0.5f, 108.f, TheiaOutput::RIGHT_INPUT, "R");
-		label((col(5, 9) + col(8, 9)) / 2, 97.3f, "THRU", 6.5f, COL_DIM);
-		out(col(5, 9), 109.f, TheiaOutput::R_OUTPUT, "R");
-		out(col(6, 9), 109.f, TheiaOutput::G_OUTPUT, "G");
-		out(col(7, 9), 109.f, TheiaOutput::B_OUTPUT, "B");
-		out(col(8, 9), 109.f, TheiaOutput::Y_OUTPUT, "B+W");
+		const float by = 108.5f;
+		in(col(0, 9), by, TheiaOutput::R_INPUT, "R");
+		in(col(1, 9), by, TheiaOutput::G_INPUT, "G");
+		in(col(2, 9), by, TheiaOutput::B_INPUT, "B");
+		in(col(3, 9), by, TheiaOutput::L_INPUT, "AUD L");
+		in(col(4, 9), by, TheiaOutput::RIGHT_INPUT, "AUD R");
+		out(col(5, 9), by, TheiaOutput::R_OUTPUT, "R");
+		out(col(6, 9), by, TheiaOutput::G_OUTPUT, "G");
+		out(col(7, 9), by, TheiaOutput::B_OUTPUT, "B");
+		out(col(8, 9), by, TheiaOutput::Y_OUTPUT, "B+W");
+		label((col(5, 9) + col(8, 9)) / 2, by - 11.2f, "THRU OUT", 6.5f, COL_DIM);
+		label(col(1, 9), by - 11.2f, "VIDEO IN", 6.5f, COL_DIM);
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {

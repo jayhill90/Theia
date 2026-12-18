@@ -81,11 +81,11 @@ Controls
 
 Inputs
 - **R, G, B**: red, green and blue. With only R patched the picture is monochrome.
-- **AUD L, R**: audio to include in recordings.
+- **AUD L, AUD R**: audio to include in recordings.
 
 Outputs
-- **THRU R, G, B**: the finished picture's three channels, for processing it further and sending the result to a second Output.
-- **THRU B+W**: the finished picture in black and white.
+- **THRU OUT R, G, B**: the finished picture's three channels, for processing it further and sending the result to a second Output.
+- **THRU OUT B+W**: the finished picture in black and white.
 
 Tips
 - A patch can have several Output modules, each with its own window, recording and Syphon feed. Patch one Output's THRU jacks through more modules into the next (see Two outputs).

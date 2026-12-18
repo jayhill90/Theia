@@ -112,6 +112,9 @@ struct TextDisplay : widget::Widget {
 struct TheiaWidget : app::ModuleWidget {
 	PanelDraw* pd = NULL;
 	float W = 0.f; // panel width in mm
+	/** Every label sits this far above the centre of its control, so labels in a row share a line. Large knobs use BIG_DY. */
+	static constexpr float LABEL_DY = 6.6f;
+	static constexpr float BIG_DY = 7.8f;
 
 	void begin(engine::Module* m, int hp, const std::string& title, NVGcolor accent) {
 		setModule(m);
@@ -136,6 +139,11 @@ struct TheiaWidget : app::ModuleWidget {
 		return W * (i + 0.5f) / n;
 	}
 
+	/** Like col(), but keeps a margin at the panel edges: for rows of four jacks on a narrow panel. */
+	float colM(int i, int n, float margin = 1.3f) {
+		return margin + (W - 2.f * margin) * (i + 0.5f) / n;
+	}
+
 	void label(float x, float y, const std::string& text, float size = 7.5f, NVGcolor color = COL_TEXT) {
 		PanelDraw::Label l;
 		l.pos = mm2px(Vec(x, y));
@@ -151,11 +159,11 @@ struct TheiaWidget : app::ModuleWidget {
 
 	void knob(float x, float y, int id, const std::string& text) {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x, y)), module, id));
-		label(x, y - 7.8f, text);
+		label(x, y - BIG_DY, text);
 	}
 	void smallKnob(float x, float y, int id, const std::string& text) {
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, y)), module, id));
-		label(x, y - 6.6f, text);
+		label(x, y - LABEL_DY, text);
 	}
 	void trim(float x, float y, int id, const std::string& text) {
 		addParam(createParamCentered<Trimpot>(mm2px(Vec(x, y)), module, id));
@@ -164,22 +172,23 @@ struct TheiaWidget : app::ModuleWidget {
 	}
 	void sw2(float x, float y, int id, const std::string& text) {
 		addParam(createParamCentered<CKSS>(mm2px(Vec(x, y)), module, id));
-		label(x, y - 6.4f, text);
+		label(x, y - LABEL_DY, text);
 	}
 	void sw3(float x, float y, int id, const std::string& text) {
 		addParam(createParamCentered<CKSSThree>(mm2px(Vec(x, y)), module, id));
-		label(x, y - 7.4f, text);
+		label(x, y - LABEL_DY, text);
 	}
-	void in(float x, float y, int id, const std::string& text) {
+	/** `labelDy` lets a jack's label line up with a large knob's label in the same row. */
+	void in(float x, float y, int id, const std::string& text, float labelDy = LABEL_DY) {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, id));
 		if (!text.empty())
-			label(x, y - 6.2f, text, 7.f, COL_DIM);
+			label(x, y - labelDy, text, 7.f, COL_DIM);
 	}
 	void out(float x, float y, int id, const std::string& text) {
-		pd->plates.push_back(Rect(mm2px(Vec(x - 4.6f, y - 8.2f)), mm2px(Vec(9.2f, 13.2f))));
+		pd->plates.push_back(Rect(mm2px(Vec(x - 4.4f, y - 8.7f)), mm2px(Vec(8.8f, 13.6f))));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, id));
 		if (!text.empty())
-			label(x, y - 6.2f, text, 7.f, COL_TEXT);
+			label(x, y - LABEL_DY, text, 7.f, COL_TEXT);
 	}
 };
 

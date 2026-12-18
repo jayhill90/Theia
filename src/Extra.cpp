@@ -57,7 +57,7 @@ struct PolarWidget : TheiaWidget {
 		in(col(1, 3), 42.f, Polar::Y_INPUT, "");
 		in(col(2, 3), 42.f, Polar::SPIN_INPUT, "");
 		knob(col(0, 2), 62.f, Polar::PETALS_PARAM, "REPEATS");
-		in(col(1, 2), 62.f, Polar::PETALS_INPUT, "CV");
+		in(col(1, 2), 62.f, Polar::PETALS_INPUT, "CV", BIG_DY);
 		divider(72.f);
 		out(col(0, 2), 86.f, Polar::ANGLE_OUTPUT, "ANGLE");
 		out(col(1, 2), 86.f, Polar::RADIUS_OUTPUT, "RADIUS");
@@ -326,8 +326,8 @@ struct EdgesWidget : TheiaWidget {
 		knob(col(1, 2), 27.f, Edges::GAIN_PARAM, "GAIN");
 		in(col(0, 3), 46.f, Edges::CV_INPUT, "W CV");
 		in(col(1, 3), 46.f, Edges::GAIN_INPUT, "G CV");
-		sw2(col(2, 3), 45.f, Edges::MODE_PARAM, "EDGE");
-		label(col(2, 3), 51.f, "HPF", 6.f, COL_DIM);
+		sw2(col(2, 3), 46.f, Edges::MODE_PARAM, "EDGE");
+		label(col(2, 3), 52.f, "HPF", 6.f, COL_DIM);
 		divider(56.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 69.f + 18.f * i;
@@ -451,31 +451,34 @@ struct Keyer : TheiaModule {
 struct KeyerWidget : TheiaWidget {
 	KeyerWidget(Keyer* module) {
 		begin(module, 12, "KEYER", ACC_COL);
-		sw3(col(0, 4) - 2.f, 25.f, Keyer::MODE_PARAM, "MODE");
-		label(col(0, 4) + 4.f, 21.8f, "CHR", 6.f, COL_DIM);
-		label(col(0, 4) + 4.f, 25.f, "LUM", 6.f, COL_DIM);
-		label(col(0, 4) + 4.f, 28.2f, "EXT", 6.f, COL_DIM);
-		smallKnob(col(1, 4) + 2.f, 25.f, Keyer::THRESH_PARAM, "THRESH");
-		smallKnob(col(2, 4) + 1.f, 25.f, Keyer::SOFT_PARAM, "SOFT");
-		smallKnob(col(3, 4), 25.f, Keyer::HUE_PARAM, "HUE");
-		sw2(col(0, 4) - 2.f, 43.f, Keyer::INVERT_PARAM, "INVERT");
-		in(col(1, 4) + 2.f, 41.f, Keyer::THRESH_INPUT, "CV");
-		in(col(2, 4) + 1.f, 41.f, Keyer::SOFT_INPUT, "CV");
-		in(col(3, 4), 41.f, Keyer::HUE_INPUT, "CV");
+		// one left column for the key controls, three evenly spaced columns for everything colour
+		const float x0 = 8.5f;
+		const float xs[3] = {24.9f, 39.1f, 53.3f};
+		sw3(x0 - 2.5f, 25.f, Keyer::MODE_PARAM, "MODE");
+		label(x0 + 3.5f, 21.8f, "CHR", 6.f, COL_DIM);
+		label(x0 + 3.5f, 25.f, "LUM", 6.f, COL_DIM);
+		label(x0 + 3.5f, 28.2f, "EXT", 6.f, COL_DIM);
+		smallKnob(xs[0], 25.f, Keyer::THRESH_PARAM, "THRESH");
+		smallKnob(xs[1], 25.f, Keyer::SOFT_PARAM, "SOFT");
+		smallKnob(xs[2], 25.f, Keyer::HUE_PARAM, "HUE");
+		sw2(x0, 41.f, Keyer::INVERT_PARAM, "INVERT");
+		in(xs[0], 41.f, Keyer::THRESH_INPUT, "CV");
+		in(xs[1], 41.f, Keyer::SOFT_INPUT, "CV");
+		in(xs[2], 41.f, Keyer::HUE_INPUT, "CV");
 		divider(51.f);
-		in(col(0, 4) - 1.5f, 67.f, Keyer::KEY_INPUT, "EXT KEY");
-		label(col(1, 4) - 7.f, 67.f, "FG", 7.f, COL_DIM);
-		in(col(1, 4) + 1.f, 67.f, Keyer::FGR_INPUT, "R");
-		in(col(2, 4) + 0.5f, 67.f, Keyer::FGG_INPUT, "G");
-		in(col(3, 4), 67.f, Keyer::FGB_INPUT, "B");
-		label(col(1, 4) - 7.f, 84.f, "BG", 7.f, COL_DIM);
-		in(col(1, 4) + 1.f, 84.f, Keyer::BGR_INPUT, "R");
-		in(col(2, 4) + 0.5f, 84.f, Keyer::BGG_INPUT, "G");
-		in(col(3, 4), 84.f, Keyer::BGB_INPUT, "B");
-		out(col(0, 4), 105.f, Keyer::KEY_OUTPUT, "KEY");
-		out(col(1, 4), 105.f, Keyer::R_OUTPUT, "R");
-		out(col(2, 4), 105.f, Keyer::G_OUTPUT, "G");
-		out(col(3, 4), 105.f, Keyer::B_OUTPUT, "B");
+		in(x0, 67.f, Keyer::KEY_INPUT, "EXT KEY");
+		label(xs[0] - 7.6f, 67.f, "FG", 7.f, COL_DIM);
+		in(xs[0], 67.f, Keyer::FGR_INPUT, "R");
+		in(xs[1], 67.f, Keyer::FGG_INPUT, "G");
+		in(xs[2], 67.f, Keyer::FGB_INPUT, "B");
+		label(xs[0] - 7.6f, 84.f, "BG", 7.f, COL_DIM);
+		in(xs[0], 84.f, Keyer::BGR_INPUT, "R");
+		in(xs[1], 84.f, Keyer::BGG_INPUT, "G");
+		in(xs[2], 84.f, Keyer::BGB_INPUT, "B");
+		out(x0, 105.f, Keyer::KEY_OUTPUT, "KEY");
+		out(xs[0], 105.f, Keyer::R_OUTPUT, "R");
+		out(xs[1], 105.f, Keyer::G_OUTPUT, "G");
+		out(xs[2], 105.f, Keyer::B_OUTPUT, "B");
 	}
 };
 
@@ -774,7 +777,7 @@ struct SpectrumWidget : TheiaWidget {
 			float x = i < 3 ? col(i, 3) : col(i - 3, 2);
 			float y = i < 3 ? 86.f : 106.f;
 			out(x, y, Spectrum::BAND_OUTPUT + i, names[i]);
-			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x + 3.6f, y - 6.4f)), module, Spectrum::BAND_LIGHT + i));
+			addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(x, y - 10.4f)), module, Spectrum::BAND_LIGHT + i));
 		}
 	}
 };

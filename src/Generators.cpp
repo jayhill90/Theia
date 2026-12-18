@@ -232,7 +232,7 @@ struct VCOWidget : TheiaWidget {
 		legend3(this, col(0, 2) - 3.f, 56.f, "H", "V", "LO");
 		sw3(col(1, 2) - 3.f, 56.f, VCO::SYNC_PARAM, "SYNC");
 		legend3(this, col(1, 2) - 3.f, 56.f, "H", "V", "FREE");
-		trim(col(0, 4), 76.f, VCO::FMATT_PARAM, "FM AMT");
+		smallKnob(col(0, 4), 76.f, VCO::FMATT_PARAM, "FM AMT");
 		in(col(1, 4), 76.f, VCO::FM_INPUT, "FM");
 		in(col(2, 4), 76.f, VCO::VOCT_INPUT, "V/OCT");
 		in(col(3, 4), 76.f, VCO::PW_INPUT, "PW");

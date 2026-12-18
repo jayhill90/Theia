@@ -184,10 +184,10 @@ struct FeedbackWidget : TheiaWidget {
 		in(col(0, 2), 71.f, Feedback::X_INPUT, "");
 		in(col(1, 2), 71.f, Feedback::Y_INPUT, "");
 		divider(79.f);
-		out(col(0, 4), 96.f, Feedback::R_OUTPUT, "R");
-		out(col(1, 4), 96.f, Feedback::G_OUTPUT, "G");
-		out(col(2, 4), 96.f, Feedback::B_OUTPUT, "B");
-		out(col(3, 4), 96.f, Feedback::LUMA_OUTPUT, "Y");
+		out(colM(0, 4), 96.f, Feedback::R_OUTPUT, "R");
+		out(colM(1, 4), 96.f, Feedback::G_OUTPUT, "G");
+		out(colM(2, 4), 96.f, Feedback::B_OUTPUT, "B");
+		out(colM(3, 4), 96.f, Feedback::LUMA_OUTPUT, "Y");
 	}
 };
 
@@ -307,10 +307,10 @@ struct ImageWidget : TheiaWidget {
 		in(col(1, 3), 72.f, StillImage::X_INPUT, "X");
 		in(col(2, 3), 72.f, StillImage::Y_INPUT, "Y");
 		divider(80.f);
-		out(col(0, 4), 96.f, StillImage::R_OUTPUT, "R");
-		out(col(1, 4), 96.f, StillImage::G_OUTPUT, "G");
-		out(col(2, 4), 96.f, StillImage::B_OUTPUT, "B");
-		out(col(3, 4), 96.f, StillImage::LUMA_OUTPUT, "Y");
+		out(colM(0, 4), 96.f, StillImage::R_OUTPUT, "R");
+		out(colM(1, 4), 96.f, StillImage::G_OUTPUT, "G");
+		out(colM(2, 4), 96.f, StillImage::B_OUTPUT, "B");
+		out(colM(3, 4), 96.f, StillImage::LUMA_OUTPUT, "Y");
 	}
 
 	void unload(StillImage* m) {

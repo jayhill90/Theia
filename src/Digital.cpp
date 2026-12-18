@@ -127,16 +127,16 @@ struct Counter : TheiaModule {
 struct CounterWidget : TheiaWidget {
 	CounterWidget(Counter* module) {
 		begin(module, 8, "COUNTER", ACC_PROC);
-		sw2(col(0, 2) - 2.f, 26.f, Counter::DIR_PARAM, "DOWN");
-		label(col(0, 2) - 2.f, 32.f, "UP", 7.5f);
-		axisSwitch(this, col(1, 2) + 3.f, 26.f, Counter::AXIS_PARAM);
+		sw2(col(0, 2), 26.f, Counter::DIR_PARAM, "DOWN");
+		label(col(0, 2), 32.f, "UP", 7.5f);
+		axisSwitch(this, col(1, 2), 26.f, Counter::AXIS_PARAM);
 		in(col(0, 2), 50.f, Counter::CLK_INPUT, "CLOCK");
 		in(col(1, 2), 50.f, Counter::RESET_INPUT, "RESET");
 		divider(60.f);
-		out(col(0, 4), 76.f, Counter::B8_OUTPUT, "8");
-		out(col(1, 4), 76.f, Counter::B4_OUTPUT, "4");
-		out(col(2, 4), 76.f, Counter::B2_OUTPUT, "2");
-		out(col(3, 4), 76.f, Counter::B1_OUTPUT, "1");
+		out(colM(0, 4), 76.f, Counter::B8_OUTPUT, "8");
+		out(colM(1, 4), 76.f, Counter::B4_OUTPUT, "4");
+		out(colM(2, 4), 76.f, Counter::B2_OUTPUT, "2");
+		out(colM(3, 4), 76.f, Counter::B1_OUTPUT, "1");
 		out(col(0, 1), 100.f, Counter::STEP_OUTPUT, "STAIRS");
 	}
 };
@@ -184,14 +184,14 @@ struct Shift : TheiaModule {
 struct ShiftWidget : TheiaWidget {
 	ShiftWidget(Shift* module) {
 		begin(module, 8, "SHIFT", ACC_PROC);
-		axisSwitch(this, col(0, 1) + 3.f, 26.f, Shift::AXIS_PARAM);
+		axisSwitch(this, col(0, 1), 26.f, Shift::AXIS_PARAM);
 		in(col(0, 2), 50.f, Shift::CLK_INPUT, "CLOCK");
 		in(col(1, 2), 50.f, Shift::DATA_INPUT, "DATA");
 		divider(60.f);
-		out(col(0, 4), 76.f, Shift::Q1_OUTPUT, "1");
-		out(col(1, 4), 76.f, Shift::Q2_OUTPUT, "2");
-		out(col(2, 4), 76.f, Shift::Q3_OUTPUT, "3");
-		out(col(3, 4), 76.f, Shift::Q4_OUTPUT, "4");
+		out(colM(0, 4), 76.f, Shift::Q1_OUTPUT, "1");
+		out(colM(1, 4), 76.f, Shift::Q2_OUTPUT, "2");
+		out(colM(2, 4), 76.f, Shift::Q3_OUTPUT, "3");
+		out(colM(3, 4), 76.f, Shift::Q4_OUTPUT, "4");
 		out(col(0, 1), 100.f, Shift::MIX_OUTPUT, "MIX");
 	}
 };
@@ -240,8 +240,8 @@ struct Latch : TheiaModule {
 struct LatchWidget : TheiaWidget {
 	LatchWidget(Latch* module) {
 		begin(module, 8, "LATCH", ACC_PROC);
-		in(col(0, 2) - 2.f, 27.f, Latch::CLK_INPUT, "CLOCK");
-		axisSwitch(this, col(1, 2) + 3.f, 26.f, Latch::AXIS_PARAM);
+		in(col(0, 3), 27.f, Latch::CLK_INPUT, "CLOCK");
+		axisSwitch(this, col(2, 3), 27.f, Latch::AXIS_PARAM);
 		divider(38.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 54.f + 22.f * i;

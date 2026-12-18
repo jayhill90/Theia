@@ -33,7 +33,7 @@ struct FaderWidget : TheiaWidget {
 	FaderWidget(Fader* module) {
 		begin(module, 6, "FADER", ACC_PROC);
 		knob(col(0, 1), 27.f, Fader::FADE_PARAM, "A < > B");
-		trim(col(0, 2), 47.f, Fader::CVATT_PARAM, "AMT");
+		smallKnob(col(0, 2), 47.f, Fader::CVATT_PARAM, "AMT");
 		in(col(1, 2), 47.f, Fader::CV_INPUT, "CV");
 		in(col(0, 2), 68.f, Fader::A_INPUT, "A");
 		in(col(1, 2), 68.f, Fader::B_INPUT, "B");
@@ -206,7 +206,7 @@ struct ScaleWidget : TheiaWidget {
 			float y = 33.f + 22.f * i;
 			in(col(0, 3), y, Scale::IN_INPUT + i, "");
 			addParam(createParamCentered<CKSSThree>(mm2px(Vec(col(1, 3), y)), module, Scale::MODE_PARAM + i));
-			out(col(2, 3), y + 1.5f, Scale::OUT_OUTPUT + i, "");
+			out(col(2, 3), y, Scale::OUT_OUTPUT + i, "");
 		}
 	}
 };
@@ -258,7 +258,7 @@ struct MatrixWidget : TheiaWidget {
 			float y = 32.f + 20.f * j;
 			for (int i = 0; i < 3; i++)
 				addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(col(i, 4), y)), module, Matrix::GAIN_PARAM + j * 3 + i));
-			out(col(3, 4), y + 1.5f, Matrix::OUT_OUTPUT + j, string::f("%d", j + 1));
+			out(col(3, 4), y, Matrix::OUT_OUTPUT + j, string::f("%d", j + 1));
 		}
 		divider(86.f);
 		for (int i = 0; i < 3; i++)
@@ -383,10 +383,10 @@ struct CurvesWidget : TheiaWidget {
 		begin(module, 8, "CURVES", ACC_PROC);
 		for (int i = 0; i < 3; i++) {
 			float y = 30.f + 30.f * i;
-			smallKnob(col(0, 4), y, Curves::CURVE_PARAM + i, "CURVE");
-			in(col(1, 4), y, Curves::CV_INPUT + i, "CV");
-			in(col(2, 4), y, Curves::IN_INPUT + i, "IN");
-			out(col(3, 4), y, Curves::OUT_OUTPUT + i, "OUT");
+			smallKnob(colM(0, 4), y, Curves::CURVE_PARAM + i, "CURVE");
+			in(colM(1, 4), y, Curves::CV_INPUT + i, "CV");
+			in(colM(2, 4), y, Curves::IN_INPUT + i, "IN");
+			out(colM(3, 4), y, Curves::OUT_OUTPUT + i, "OUT");
 		}
 	}
 };
@@ -449,10 +449,10 @@ struct CompareWidget : TheiaWidget {
 		begin(module, 8, "COMPARE", ACC_PROC);
 		for (int i = 0; i < 3; i++) {
 			float y = 28.f + 24.f * i;
-			smallKnob(col(0, 4), y, Compare::THRESH_PARAM + i, "THR");
-			in(col(1, 4), y, Compare::CV_INPUT + i, "CV");
-			in(col(2, 4), y, Compare::IN_INPUT + i, "IN");
-			out(col(3, 4), y, Compare::OUT_OUTPUT + i, "OUT");
+			smallKnob(colM(0, 4), y, Compare::THRESH_PARAM + i, "THR");
+			in(colM(1, 4), y, Compare::CV_INPUT + i, "CV");
+			in(colM(2, 4), y, Compare::IN_INPUT + i, "IN");
+			out(colM(3, 4), y, Compare::OUT_OUTPUT + i, "OUT");
 		}
 		divider(90.f);
 		out(col(0, 3), 104.f, Compare::AND_OUTPUT, "AND");
@@ -496,7 +496,7 @@ struct PosterWidget : TheiaWidget {
 	PosterWidget(Poster* module) {
 		begin(module, 8, "POSTER", ACC_COL);
 		knob(col(0, 2), 27.f, Poster::LEVELS_PARAM, "LEVELS");
-		in(col(1, 2), 27.f, Poster::CV_INPUT, "CV");
+		in(col(1, 2), 27.f, Poster::CV_INPUT, "CV", BIG_DY);
 		divider(40.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 56.f + 22.f * i;
