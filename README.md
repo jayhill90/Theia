@@ -37,47 +37,47 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 
 | Module | Function |
 |---|---|
-| Sync | Format master (720p, 1080p, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
-| Output | RGB encoder, monitor, output window, fullscreen, Syphon, recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
-| Ramps | H and V ramps, inverted and triangle versions, phase shift. |
-| VCO | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
-| Quad | Quadrature oscillator, four phases. |
-| Fader | Crossfader / VCA. With a key as CV it is a keyer. |
-| Proc | Gain, bias, invert, clip. |
-| Key | Hard / soft key generator. |
-| Multiply | Four-quadrant multiplier. |
-| Scale | Quad CV range converter. |
-| Matrix | 3x3 matrix mixer / colourizer. |
-| Combine | Min, max, sum, difference. |
-| Folds | Triple wave folder. |
-| Curves | Triple exp / log shaper. |
-| Compare | Triple comparator with AND, OR, XOR. |
-| Poster | Triple posterizer, 2 to 8 levels. |
-| Rectify | Triple full-wave rectifier with 2:1 mix. |
-| Proc Amp | Brightness, contrast, saturation, hue on RGB. |
-| Component | RGB to YPbPr and back. |
-| Soften | Horizontal softener / edge enhancer. |
-| Bent | Overdriven, misbehaving enhancer. |
-| Feedback | Previous frame with zoom, rotate, shift. |
-| Source | Still image or looping video file (right-click to load). Video needs ffmpeg and plays without its audio. |
-| Polar | Angle and radius ramps with movable centre and repeats. |
-| Shapes | Diamond-to-circle-to-square shape with soft edge and gradient; accepts external ramps. |
-| Drift | Ramps that scroll at a set speed. |
-| Rotate | Rotates, zooms and shifts a ramp pair (feed its outputs to Shapes or anything position-driven). |
-| Edges | Triple high-pass filter / edge extractor. |
-| Color | Flat colour source, RGB or HSB knobs. |
-| Keyer | Luma, chroma or external key, RGB foreground over RGB background. |
-| Noise | Static: grey noise, snow and line noise with grain, rate and density. |
-| Bits | 3-bit digitizer with separate bit outputs, and the reverse. |
-| Trace | Draws audio, CV or video as a waveform line or fill. |
-| Slices | Five adjacent soft keys from one signal. |
-| Spectrum | Five-band audio envelope follower (ordinary CV outputs) for audio-reactive patches. |
-| Logic | Two-input gates: AND, OR, XOR, NAND, NOR, XNOR. |
-| Counter | 4-bit up/down counter with bit and staircase outputs. |
-| Shift | 4-bit shift register. |
-| Latch | Triple D flip-flop with shared clock. |
-| Grid | Low-resolution bit patterns (XOR, AND, rings and animated variants) plus stepped ramps for pixelating anything position-driven. |
-| Store | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
+| [Sync](docs/manual.md#sync) | Format master (720p, 1080p, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
+| [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, Syphon, recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
+| [Ramps](docs/manual.md#ramps) | H and V ramps, inverted and triangle versions, phase shift. |
+| [VCO](docs/manual.md#vco) | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
+| [Quad](docs/manual.md#quad) | Quadrature oscillator, four phases. |
+| [Fader](docs/manual.md#fader) | Crossfader / VCA. With a key as CV it is a keyer. |
+| [Proc](docs/manual.md#proc) | Gain, bias, invert, clip. |
+| [Key](docs/manual.md#key) | Hard / soft key generator. |
+| [Multiply](docs/manual.md#mult) | Four-quadrant multiplier. |
+| [Scale](docs/manual.md#scale) | Quad CV range converter. |
+| [Matrix](docs/manual.md#matrix) | 3x3 matrix mixer / colourizer. |
+| [Combine](docs/manual.md#combine) | Min, max, sum, difference. |
+| [Folds](docs/manual.md#folds) | Triple wave folder. |
+| [Curves](docs/manual.md#curves) | Triple exp / log shaper. |
+| [Compare](docs/manual.md#compare) | Triple comparator with AND, OR, XOR. |
+| [Poster](docs/manual.md#poster) | Triple posterizer, 2 to 8 levels. |
+| [Rectify](docs/manual.md#rectify) | Triple full-wave rectifier with 2:1 mix. |
+| [Proc Amp](docs/manual.md#proc-amp) | Brightness, contrast, saturation, hue on RGB. |
+| [Component](docs/manual.md#component) | RGB to YPbPr and back. |
+| [Soften](docs/manual.md#soften) | Horizontal softener / edge enhancer. |
+| [Bent](docs/manual.md#bent) | Overdriven, misbehaving enhancer. |
+| [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
+| [Source](docs/manual.md#source) | Still image or looping video file (right-click to load). Video needs ffmpeg and plays without its audio. |
+| [Polar](docs/manual.md#polar) | Angle and radius ramps with movable centre and repeats. |
+| [Shapes](docs/manual.md#shapes) | Diamond-to-circle-to-square shape with soft edge and gradient; accepts external ramps. |
+| [Drift](docs/manual.md#drift) | Ramps that scroll at a set speed. |
+| [Rotate](docs/manual.md#rotate) | Rotates, zooms and shifts a ramp pair (feed its outputs to Shapes or anything position-driven). |
+| [Edges](docs/manual.md#edges) | Triple high-pass filter / edge extractor. |
+| [Color](docs/manual.md#color) | Flat colour source, RGB or HSB knobs. |
+| [Keyer](docs/manual.md#keyer) | Luma, chroma or external key, RGB foreground over RGB background. |
+| [Noise](docs/manual.md#noise) | Static: grey noise, snow and line noise with grain, rate and density. |
+| [Bits](docs/manual.md#bits) | 3-bit digitizer with separate bit outputs, and the reverse. |
+| [Trace](docs/manual.md#trace) | Draws audio, CV or video as a waveform line or fill. |
+| [Slices](docs/manual.md#slices) | Five adjacent soft keys from one signal. |
+| [Spectrum](docs/manual.md#spectrum) | Five-band audio envelope follower (ordinary CV outputs) for audio-reactive patches. |
+| [Logic](docs/manual.md#logic) | Two-input gates: AND, OR, XOR, NAND, NOR, XNOR. |
+| [Counter](docs/manual.md#counter) | 4-bit up/down counter with bit and staircase outputs. |
+| [Shift](docs/manual.md#shift) | 4-bit shift register. |
+| [Latch](docs/manual.md#latch) | Triple D flip-flop with shared clock. |
+| [Grid](docs/manual.md#grid) | Low-resolution bit patterns (XOR, AND, rings and animated variants) plus stepped ramps for pixelating anything position-driven. |
+| [Store](docs/manual.md#store) | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
 
 ## Getting the picture out
 
