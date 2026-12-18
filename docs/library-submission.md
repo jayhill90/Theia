@@ -1,17 +1,14 @@
-# VCV Library submission
+# VCV Library: publishing an update
 
-Open one issue at https://github.com/VCVRack/library/issues
+Theia is in the Library. The plugin's thread is https://github.com/VCVRack/library/issues/1076
 
-**Title** (must be the plugin slug exactly):
+To publish a new version:
 
-    Theia
+1. Raise `"version"` in `plugin.json` and add a section to `CHANGELOG.md`.
+2. Push, and wait for the GitHub Actions build to pass on all platforms.
+3. Post a comment in the thread with the version and the full commit hash (not a branch name):
 
-**Body:**
+       Theia 2.1.0
+       Commit: <full commit hash, from `git rev-parse HEAD`>
 
-    Source: https://github.com/<your-username>/Theia
-    Version: 2.0.0
-    Commit: <full commit hash, from `git rev-parse HEAD`>
-    License: GPL-3.0-or-later
-
-For later updates: raise "version" in plugin.json, push, then comment in the same
-issue with the new version and the new commit hash (not a branch name).
+A Library maintainer builds that commit and replies when it is published.
