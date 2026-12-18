@@ -4,7 +4,7 @@ Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and fifteen example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and sixteen example patches you can open in Rack.
 
 ## Examples
 
@@ -38,7 +38,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | Module | Function |
 |---|---|
 | Sync | Format master (720p, 1080p, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
-| Output | RGB encoder, monitor, output window, fullscreen, Syphon, recording. Only R patched = monochrome. |
+| Output | RGB encoder, monitor, output window, fullscreen, Syphon, recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
 | Ramps | H and V ramps, inverted and triangle versions, phase shift. |
 | VCO | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
 | Quad | Quadrature oscillator, four phases. |

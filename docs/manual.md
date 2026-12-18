@@ -1,6 +1,6 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with fifteen patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with sixteen patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
@@ -81,9 +81,14 @@ Controls
 
 Inputs
 - **R, G, B**: red, green and blue. With only R patched the picture is monochrome.
-- **AUDIO L, R**: audio to include in recordings.
+- **AUD L, R**: audio to include in recordings.
+
+Outputs
+- **THRU R, G, B**: the finished picture's three channels, for processing it further and sending the result to a second Output.
+- **THRU B+W**: the finished picture in black and white.
 
 Tips
+- A patch can have several Output modules, each with its own window, recording and Syphon feed. Patch one Output's THRU jacks through more modules into the next (see Two outputs).
 - Recording needs ffmpeg installed on the computer. Files go to Movies/Theia (or Videos/Theia).
 - The picture is rendered at Rack's screen frame rate, so a low setting in View > Frame rate makes video and recordings choppy.
 
@@ -1080,6 +1085,20 @@ Trace draws a VCO's sine as a line (red) and a fill (blue). Behind it, a ramp is
 Things to try
 - Patch audio into Trace instead.
 - Cross the bit cables differently.
+
+### Two outputs
+
+![Two outputs output](patches/16-two-outputs-out.jpg)
+
+![Two outputs patch](patches/16-two-outputs-rack.png)
+
+Patch file: [`16-two-outputs.vcv`](patches/16-two-outputs.vcv)
+
+One patch, two pictures. The first Output shows the Plaid picture. Its THRU R, G and B jacks carry that finished picture into Proc Amp, which turns the hue; its B+W jack goes through Edges. The second Output shows the processed version, and each Output can have its own window or recording.
+
+Things to try
+- Press WINDOW on both Outputs and put them on different displays.
+- Use B+W alone into the second Output's R input for a black-and-white copy.
 
 ## Making a patch follow your music
 

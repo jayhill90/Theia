@@ -18,7 +18,7 @@ void theiaSyphonDestroy(void* server);
 struct TheiaOutput : TheiaModule {
 	enum ParamId { WINDOW_PARAM, FULL_PARAM, REC_PARAM, SYPHON_PARAM, PARAMS_LEN };
 	enum InputId { R_INPUT, G_INPUT, B_INPUT, L_INPUT, RIGHT_INPUT, INPUTS_LEN };
-	enum OutputId { OUTPUTS_LEN };
+	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, Y_OUTPUT, OUTPUTS_LEN };
 	enum LightId { WINDOW_LIGHT, FULL_LIGHT, REC_LIGHT, SYPHON_LIGHT, LIGHTS_LEN };
 
 	AudioRing audioRing;
@@ -42,11 +42,35 @@ struct TheiaOutput : TheiaModule {
 		configInput(B_INPUT, "Blue");
 		configInput(L_INPUT, "Audio left (recorded)");
 		configInput(RIGHT_INPUT, "Audio right (recorded)");
+		configOutput(R_OUTPUT, "Red of this picture, for further processing");
+		configOutput(G_OUTPUT, "Green of this picture, for further processing");
+		configOutput(B_OUTPUT, "Blue of this picture, for further processing");
+		configOutput(Y_OUTPUT, "This picture in black and white (luma), for further processing");
 		initTaps();
+	}
+
+	/** One colour channel of the picture as patched: with only R connected the picture is monochrome. */
+	std::string channel(Builder& b, int ch) {
+		bool mono = !b.isConnected(this, G_INPUT) && !b.isConnected(this, B_INPUT);
+		if (ch == 0 || mono)
+			return b.in(this, R_INPUT);
+		return b.in(this, ch == 1 ? G_INPUT : B_INPUT);
+	}
+
+	/** Thru outputs: the finished picture's channels, so it can be processed again and sent to another Output. */
+	std::string emit(Builder& b, int o) override {
+		if (o == Y_OUTPUT) {
+			std::string c = b.shared(this, "rgb", "vec3", [&]() {
+				return "clamp(vec3(" + channel(b, 0) + ", " + channel(b, 1) + ", " + channel(b, 2) + "), 0.0, 1.0)";
+			});
+			return "dot(" + c + ", vec3(0.299, 0.587, 0.114))";
+		}
+		return "clamp(" + channel(b, clamp(o, 0, 2)) + ", 0.0, 1.0)";
 	}
 
 	void process(const ProcessArgs& args) override {
 		tapInputs(args);
+		probeOutputs(args);
 		if (audioOn.load(std::memory_order_relaxed) && !audioRing.full()) {
 			dsp::Frame<2> f;
 			f.samples[0] = inputs[L_INPUT].getVoltage() * 0.1f;
@@ -316,14 +340,9 @@ struct Renderer {
 
 		Builder b;
 		b.graph = &graph;
-		bool gc = b.isConnected(module, TheiaOutput::G_INPUT);
-		bool bc = b.isConnected(module, TheiaOutput::B_INPUT);
-		std::string r = b.in(module, TheiaOutput::R_INPUT);
-		std::string g = r, bl = r;
-		if (gc || bc) {
-			g = b.in(module, TheiaOutput::G_INPUT);
-			bl = b.in(module, TheiaOutput::B_INPUT);
-		}
+		std::string r = module->channel(b, 0);
+		std::string g = module->channel(b, 1);
+		std::string bl = module->channel(b, 2);
 		shaderError = !mainPass.build(b.fragment(r, g, bl), b, "main");
 		if (shaderError)
 			return;
@@ -950,11 +969,16 @@ struct OutputWidget : TheiaWidget {
 		latch<RedLight>(col(2, 4), 85.f, TheiaOutput::REC_PARAM, TheiaOutput::REC_LIGHT, "RECORD");
 		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SYPHON");
 		divider(94.f);
-		in(col(0, 6), 108.f, TheiaOutput::R_INPUT, "R");
-		in(col(1, 6), 108.f, TheiaOutput::G_INPUT, "G");
-		in(col(2, 6), 108.f, TheiaOutput::B_INPUT, "B");
-		in(col(4, 6), 108.f, TheiaOutput::L_INPUT, "AUDIO L");
-		in(col(5, 6), 108.f, TheiaOutput::RIGHT_INPUT, "R");
+		in(col(0, 9), 108.f, TheiaOutput::R_INPUT, "R");
+		in(col(1, 9), 108.f, TheiaOutput::G_INPUT, "G");
+		in(col(2, 9), 108.f, TheiaOutput::B_INPUT, "B");
+		in(col(3, 9) + 1.5f, 108.f, TheiaOutput::L_INPUT, "AUD L");
+		in(col(4, 9) + 0.5f, 108.f, TheiaOutput::RIGHT_INPUT, "R");
+		label((col(5, 9) + col(8, 9)) / 2, 97.3f, "THRU", 6.5f, COL_DIM);
+		out(col(5, 9), 109.f, TheiaOutput::R_OUTPUT, "R");
+		out(col(6, 9), 109.f, TheiaOutput::G_OUTPUT, "G");
+		out(col(7, 9), 109.f, TheiaOutput::B_OUTPUT, "B");
+		out(col(8, 9), 109.f, TheiaOutput::Y_OUTPUT, "B+W");
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {

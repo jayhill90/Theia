@@ -53,29 +53,28 @@ jobs:
           name: win-x64
           path: plugin.dll
 
+  # Both Mac architectures in one job, so a push needs only one macOS runner
+  # (they are the scarcest and a second one can sit in the queue until it times out).
   mac:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: mac-x64
-            arch: x64
-            target: x86_64-apple-darwin
-          - name: mac-arm64
-            arch: arm64
-            target: arm64-apple-darwin
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
         run: brew install jq zstd
-      - name: Get Rack SDK
+      - name: Build x64 and arm64
         run: |
-          curl -fL -o sdk.zip "https://vcvrack.com/downloads/Rack-SDK-latest-mac-${{ matrix.arch }}.zip"
-          unzip -q sdk.zip -d "$HOME"
-      - name: Build
-        run: make RACK_DIR="$HOME/Rack-SDK" CROSS_COMPILE=${{ matrix.target }} dist
+          mkdir -p out
+          for arch in x64 arm64; do
+            if [ "$arch" = x64 ]; then target=x86_64-apple-darwin; else target=arm64-apple-darwin; fi
+            curl -fL -o "sdk-$arch.zip" "https://vcvrack.com/downloads/Rack-SDK-latest-mac-$arch.zip"
+            mkdir -p "$HOME/sdk-$arch"
+            unzip -q "sdk-$arch.zip" -d "$HOME/sdk-$arch"
+            rm -rf build dist plugin.dylib
+            make RACK_DIR="$HOME/sdk-$arch/Rack-SDK" CROSS_COMPILE=$target dist
+            cp dist/*.vcvplugin out/
+          done
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          path: dist/*.vcvplugin
+          name: mac
+          path: out/*.vcvplugin
