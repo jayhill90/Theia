@@ -245,6 +245,8 @@ struct Rotate : TheiaModule {
 		configInput(Y_INPUT, "Y shift");
 		configOutput(H_OUTPUT, "Transformed horizontal ramp");
 		configOutput(V_OUTPUT, "Transformed vertical ramp");
+		configBypass(H_INPUT, H_OUTPUT);
+		configBypass(V_INPUT, V_OUTPUT);
 		initTaps();
 	}
 
@@ -301,6 +303,8 @@ struct Edges : TheiaModule {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Filtered %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -421,6 +425,9 @@ struct Keyer : TheiaModule {
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
 		configOutput(KEY_OUTPUT, "Key (white = foreground)");
+		configBypass(FGR_INPUT, R_OUTPUT);
+		configBypass(FGG_INPUT, G_OUTPUT);
+		configBypass(FGB_INPUT, B_OUTPUT);
 		initTaps();
 	}
 

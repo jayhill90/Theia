@@ -6,7 +6,7 @@
 
 extern "C" {
 
-void* theiaSyphonCreate(const char* name) {
+void* theiaShareCreate(const char* name) {
 	@autoreleasepool {
 		CGLContextObj ctx = CGLGetCurrentContext();
 		if (!ctx)
@@ -16,7 +16,7 @@ void* theiaSyphonCreate(const char* name) {
 	}
 }
 
-void theiaSyphonPublish(void* handle, unsigned tex, int w, int h) {
+void theiaSharePublish(void* handle, unsigned tex, int w, int h) {
 	if (!handle)
 		return;
 	@autoreleasepool {
@@ -29,7 +29,7 @@ void theiaSyphonPublish(void* handle, unsigned tex, int w, int h) {
 	}
 }
 
-void theiaSyphonDestroy(void* handle) {
+void theiaShareDestroy(void* handle) {
 	if (!handle)
 		return;
 	@autoreleasepool {

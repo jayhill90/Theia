@@ -21,6 +21,7 @@ struct Fader : TheiaModule {
 		configInput(B_INPUT, "B");
 		configInput(CV_INPUT, "Fade");
 		configOutput(OUT_OUTPUT, "Mix");
+		configBypass(A_INPUT, OUT_OUTPUT);
 		initTaps();
 	}
 
@@ -60,6 +61,7 @@ struct Proc : TheiaModule {
 		configInput(BIAS_INPUT, "Bias");
 		configOutput(OUT_OUTPUT, "Processed, clipped to 0-5 V");
 		configOutput(INV_OUTPUT, "Inverted");
+		configBypass(IN_INPUT, OUT_OUTPUT);
 		initTaps();
 	}
 
@@ -145,6 +147,7 @@ struct Multiply : TheiaModule {
 		configInput(A_INPUT, "A");
 		configInput(B_INPUT, "B");
 		configOutput(OUT_OUTPUT, "Product");
+		configBypass(A_INPUT, OUT_OUTPUT);
 		initTaps();
 	}
 
@@ -182,6 +185,8 @@ struct Scale : TheiaModule {
 			configInput(IN_INPUT + i, string::f("Channel %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Channel %d, converted to video range (0-5 V)", i + 1));
 		}
+		for (int i = 0; i < 4; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -230,6 +235,8 @@ struct Matrix : TheiaModule {
 			configInput(IN_INPUT + j, names[j]);
 			configOutput(OUT_OUTPUT + j, string::f("Mix %d", j + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -329,6 +336,8 @@ struct Folds : TheiaModule {
 			configInput(CV_INPUT + i, string::f("Fold gain %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Folded %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -369,6 +378,8 @@ struct Curves : TheiaModule {
 			configInput(CV_INPUT + i, string::f("Curve %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Shaped %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -480,6 +491,8 @@ struct Poster : TheiaModule {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Posterized %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -523,6 +536,8 @@ struct Rectify : TheiaModule {
 			configInput(B_INPUT + i, string::f("B %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Rectified A+B %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(A_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -570,6 +585,9 @@ struct ProcAmp : TheiaModule {
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
+		configBypass(R_INPUT, R_OUTPUT);
+		configBypass(G_INPUT, G_OUTPUT);
+		configBypass(B_INPUT, B_OUTPUT);
 		initTaps();
 	}
 

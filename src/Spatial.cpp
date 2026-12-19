@@ -26,6 +26,8 @@ struct Soften : TheiaModule {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Filtered %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -86,6 +88,8 @@ struct Bent : TheiaModule {
 			configInput(IN_INPUT + i, string::f("Signal %d", i + 1));
 			configOutput(OUT_OUTPUT + i, string::f("Bent %d", i + 1));
 		}
+		for (int i = 0; i < 3; i++)
+			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
 		initTaps();
 	}
 
@@ -161,7 +165,7 @@ struct Feedback : TheiaModule {
 			std::string asp = "(uRes.x / uRes.y)";
 			std::string q = b.tmp("(p - 0.5) * vec2(" + asp + ", 1.0) / " + zoom, "vec2");
 			std::string r = b.tmp("vec2(" + q + ".x * cos(" + ang + ") - " + q + ".y * sin(" + ang + "), " + q + ".x * sin(" + ang + ") + " + q + ".y * cos(" + ang + "))", "vec2");
-			return "prevFrame(" + r + " / vec2(" + asp + ", 1.0) + 0.5 - 0.5 * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + "))";
+			return "prevFrameOf(" + b.prev() + ", " + r + " / vec2(" + asp + ", 1.0) + 0.5 - 0.5 * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + "))";
 		});
 		switch (o) {
 			case R_OUTPUT: return c + ".r";
@@ -196,9 +200,9 @@ Model* modelFeedback = createModel<Feedback, FeedbackWidget>("Feedback");
 // ---------------------------------------------------------------- Image (still image / video file source)
 
 struct StillImage : TheiaModule {
-	enum ParamId { ZOOM_PARAM, X_PARAM, Y_PARAM, PARAMS_LEN };
-	enum InputId { ZOOM_INPUT, X_INPUT, Y_INPUT, INPUTS_LEN };
-	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, LUMA_OUTPUT, OUTPUTS_LEN };
+	enum ParamId { ZOOM_PARAM, X_PARAM, Y_PARAM, RATE_PARAM, LOOP_PARAM, PARAMS_LEN };
+	enum InputId { ZOOM_INPUT, X_INPUT, Y_INPUT, RATE_INPUT, RESTART_INPUT, INPUTS_LEN };
+	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, LUMA_OUTPUT, END_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
 	// UI-thread state
@@ -213,6 +217,12 @@ struct StillImage : TheiaModule {
 	double patchFps = 60.0;
 	int64_t lastVideoFrame = -1;
 	int pendingFrames = 0;
+	double pendingAcc = 0.0;
+	/** Set by the engine when RESTART is triggered, cleared by the widget. */
+	std::atomic<bool> restartReq{false};
+	dsp::SchmittTrigger restartTrigger;
+	/** A play-once video has finished and is holding its last frame. UI thread. */
+	bool videoEnded = false;
 
 	StillImage() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -222,6 +232,11 @@ struct StillImage : TheiaModule {
 		configInput(ZOOM_INPUT, "Zoom");
 		configInput(X_INPUT, "X scroll");
 		configInput(Y_INPUT, "Y scroll");
+		configParam(RATE_PARAM, 0.f, 4.f, 1.f, "Video playback speed (0 = paused)", "x");
+		configInput(RATE_INPUT, "Video playback speed (CV)");
+		configSwitch(LOOP_PARAM, 0.f, 1.f, 1.f, "Video playback", {"Play once and hold the last frame", "Loop"});
+		configInput(RESTART_INPUT, "Restart video (trigger)");
+		configOutput(END_OUTPUT, "End of video (high once a play-once video has finished)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -229,11 +244,23 @@ struct StillImage : TheiaModule {
 		initTaps();
 	}
 
+	void process(const ProcessArgs& args) override {
+		TheiaModule::process(args);
+		if (restartTrigger.process(inputs[RESTART_INPUT].getVoltage(), 0.1f, 1.f))
+			restartReq.store(true, std::memory_order_relaxed);
+	}
+
 	void frame(const FrameInfo& fi) override {
 		// how many video frames the picture has moved on; the widget feeds that many decoded frames
 		patchFps = fi.fps;
-		if (lastVideoFrame >= 0 && fi.frame > lastVideoFrame)
-			pendingFrames = std::min(pendingFrames + (int) std::min(fi.frame - lastVideoFrame, (int64_t) 8), 8);
+		if (lastVideoFrame >= 0 && fi.frame > lastVideoFrame) {
+			// playback speed: below 1 frames are held, above 1 frames are skipped
+			double rate = clamp(params[RATE_PARAM].getValue() + 0.8f * cvVoltage(RATE_INPUT), 0.f, 4.f);
+			pendingAcc += rate * (double) std::min(fi.frame - lastVideoFrame, (int64_t) 8);
+			int n = (int) std::floor(pendingAcc);
+			pendingAcc -= n;
+			pendingFrames = std::min(pendingFrames + n, 16);
+		}
 		lastVideoFrame = fi.frame;
 		// cover-fit the image into the frame
 		float fa = (float) fi.w / fi.h;
@@ -247,6 +274,8 @@ struct StillImage : TheiaModule {
 	}
 
 	std::string emit(Builder& b, int o) override {
+		if (o == END_OUTPUT)
+			return b.uni([this]() { return videoEnded ? 1.f : 0.f; });
 		std::string c = b.shared(this, "c", "vec3", [&]() {
 			std::string s = b.sampler([this]() { return tex; });
 			std::string ux = b.uni([this]() { return sx; });
@@ -283,6 +312,7 @@ struct ImageWidget : TheiaWidget {
 	int videoW = 0, videoH = 0;
 	VideoReader reader;
 	double readerFps = 0.0;
+	bool readerLoop = true;
 
 	ImageWidget(StillImage* module) {
 		begin(module, 8, "SOURCE", ACC_SPACE);
@@ -300,12 +330,18 @@ struct ImageWidget : TheiaWidget {
 			return system::getFilename(module->path);
 		};
 		addChild(d);
-		knob(col(0, 1), 34.f, StillImage::ZOOM_PARAM, "ZOOM");
-		smallKnob(col(0, 2), 54.f, StillImage::X_PARAM, "X");
-		smallKnob(col(1, 2), 54.f, StillImage::Y_PARAM, "Y");
-		in(col(0, 3), 72.f, StillImage::ZOOM_INPUT, "ZOOM");
-		in(col(1, 3), 72.f, StillImage::X_INPUT, "X");
-		in(col(2, 3), 72.f, StillImage::Y_INPUT, "Y");
+		smallKnob(colM(0, 4), 33.f, StillImage::ZOOM_PARAM, "ZOOM");
+		smallKnob(colM(1, 4), 33.f, StillImage::X_PARAM, "X");
+		smallKnob(colM(2, 4), 33.f, StillImage::Y_PARAM, "Y");
+		smallKnob(colM(3, 4), 33.f, StillImage::RATE_PARAM, "RATE");
+		in(colM(0, 4), 49.f, StillImage::ZOOM_INPUT, "");
+		in(colM(1, 4), 49.f, StillImage::X_INPUT, "");
+		in(colM(2, 4), 49.f, StillImage::Y_INPUT, "");
+		in(colM(3, 4), 49.f, StillImage::RATE_INPUT, "");
+		sw2(colM(0, 4), 66.f, StillImage::LOOP_PARAM, "LOOP");
+		label(colM(0, 4), 72.f, "ONCE", 6.f, COL_DIM);
+		in(colM(1, 4) + 3.f, 66.f, StillImage::RESTART_INPUT, "RESTART");
+		out(colM(3, 4), 66.f, StillImage::END_OUTPUT, "END");
 		divider(80.f);
 		out(colM(0, 4), 96.f, StillImage::R_OUTPUT, "R");
 		out(colM(1, 4), 96.f, StillImage::G_OUTPUT, "G");
@@ -319,6 +355,7 @@ struct ImageWidget : TheiaWidget {
 		if (m) {
 			m->tex = 0;
 			m->videoFailed = false;
+			m->videoEnded = false;
 		}
 		if (img >= 0 && APP->window && APP->window->vg)
 			nvgDeleteImage(APP->window->vg, img);
@@ -386,19 +423,23 @@ struct ImageWidget : TheiaWidget {
 		}
 		if (m && m->isVideo && !m->videoFailed) {
 			// (re)start the decoder at the patch frame rate
-			if (readerFps != m->patchFps) {
+			bool loop = m->params[StillImage::LOOP_PARAM].getValue() > 0.5f;
+			bool restart = m->restartReq.exchange(false);
+			if (readerFps != m->patchFps || readerLoop != loop || restart) {
 				std::string ff = Recorder::findFfmpeg("");
 				if (ff.empty() || !system::exists(m->path)) {
 					m->videoFailed = true;
 				}
 				else {
-					reader.start(ff, m->path, m->patchFps);
+					reader.start(ff, m->path, m->patchFps, loop);
 					readerFps = m->patchFps;
+					readerLoop = loop;
 					m->pendingFrames = std::max(m->pendingFrames, 1);
 				}
 			}
 			if (reader.failed.load())
 				m->videoFailed = true;
+			m->videoEnded = reader.ended.load();
 			// advance by as many frames as the picture did; show the newest
 			VideoReader::Frame f, latest;
 			bool got = false;

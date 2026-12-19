@@ -5,11 +5,13 @@
 
 using namespace theia;
 
-#if defined THEIA_SYPHON
+// Texture sharing with other applications: Syphon on macOS, Spout on Windows.
+#if defined THEIA_SYPHON || defined THEIA_SPOUT
+#define THEIA_SHARE 1
 extern "C" {
-void* theiaSyphonCreate(const char* name);
-void theiaSyphonPublish(void* server, unsigned tex, int w, int h);
-void theiaSyphonDestroy(void* server);
+void* theiaShareCreate(const char* name);
+void theiaSharePublish(void* server, unsigned tex, int w, int h);
+void theiaShareDestroy(void* server);
 }
 #endif
 
@@ -23,6 +25,8 @@ struct TheiaOutput : TheiaModule {
 
 	AudioRing audioRing;
 	std::atomic<bool> audioOn{false};
+	/** This Output's most recent finished frame, set by its renderer. UI thread. */
+	unsigned frameTex = 0;
 
 	// settings, UI thread
 	int monitor = 0;
@@ -36,7 +40,7 @@ struct TheiaOutput : TheiaModule {
 		configSwitch(WINDOW_PARAM, 0.f, 1.f, 0.f, "Output window", {"Closed", "Open"});
 		configSwitch(FULL_PARAM, 0.f, 1.f, 0.f, "Fullscreen (F or Esc in the output window)", {"Off", "On"});
 		configSwitch(REC_PARAM, 0.f, 1.f, 0.f, "Record to file", {"Stopped", "Recording"});
-		configSwitch(SYPHON_PARAM, 0.f, 1.f, 0.f, "Syphon server (macOS)", {"Off", "On"});
+		configSwitch(SYPHON_PARAM, 0.f, 1.f, 0.f, "Share the picture with other apps (Syphon on macOS, Spout on Windows)", {"Off", "On"});
 		configInput(R_INPUT, "Red (alone: monochrome)");
 		configInput(G_INPUT, "Green");
 		configInput(B_INPUT, "Blue");
@@ -46,6 +50,9 @@ struct TheiaOutput : TheiaModule {
 		configOutput(G_OUTPUT, "Green of this picture, for further processing");
 		configOutput(B_OUTPUT, "Blue of this picture, for further processing");
 		configOutput(Y_OUTPUT, "This picture in black and white (luma), for further processing");
+		configBypass(R_INPUT, R_OUTPUT);
+		configBypass(G_INPUT, G_OUTPUT);
+		configBypass(B_INPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -59,6 +66,17 @@ struct TheiaOutput : TheiaModule {
 
 	/** Thru outputs: the finished picture's channels, so it can be processed again and sent to another Output. */
 	std::string emit(Builder& b, int o) override {
+		// Anything upstream of these jacks belongs to this Output's picture, so a Feedback module
+		// in that chain must read this Output's frames, not those of the Output doing the rendering.
+		if (!b.outputSamplers.count(id))
+			b.outputSamplers[id] = b.sampler([this]() { return frameTex; });
+		b.prevStack.push_back(b.outputSamplers[id]);
+		std::string e = emitThru(b, o);
+		b.prevStack.pop_back();
+		return e;
+	}
+
+	std::string emitThru(Builder& b, int o) {
 		if (o == Y_OUTPUT) {
 			std::string c = b.shared(this, "rgb", "vec3", [&]() {
 				return "clamp(vec3(" + channel(b, 0) + ", " + channel(b, 1) + ", " + channel(b, 2) + "), 0.0, 1.0)";
@@ -340,9 +358,12 @@ struct Renderer {
 
 		Builder b;
 		b.graph = &graph;
-		std::string r = module->channel(b, 0);
-		std::string g = module->channel(b, 1);
-		std::string bl = module->channel(b, 2);
+		std::string r = "0.0", g = "0.0", bl = "0.0";
+		if (!module->isBypassed()) {
+			r = module->channel(b, 0);
+			g = module->channel(b, 1);
+			bl = module->channel(b, 2);
+		}
 		shaderError = !mainPass.build(b.fragment(r, g, bl), b, "main");
 		if (shaderError)
 			return;
@@ -442,7 +463,7 @@ struct Renderer {
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, prevTex);
 		glUniform1i(ps.locPrev, 1);
-		for (size_t i = 0; i < ps.samplers.size() && i < 6; i++) {
+		for (size_t i = 0; i < ps.samplers.size() && i < 12; i++) {
 			glActiveTexture(GL_TEXTURE2 + (GLenum) i);
 			glBindTexture(GL_TEXTURE_2D, ps.samplers[i].get());
 			glUniform1i(ps.samplers[i].loc, 2 + (int) i);
@@ -594,6 +615,7 @@ struct Renderer {
 			}
 		}
 		cur = next;
+		module->frameTex = tex[cur];
 		glFlush();
 		return true;
 	}
@@ -769,9 +791,9 @@ struct TheiaDisplay : widget::Widget {
 	~TheiaDisplay() {
 		rec.stop();
 		ow.close();
-#if defined THEIA_SYPHON
+#if defined THEIA_SHARE
 		if (syphon)
-			theiaSyphonDestroy(syphon);
+			theiaShareDestroy(syphon);
 #endif
 		if (APP->window && APP->window->vg) {
 			for (int i = 0; i < 2; i++) {
@@ -849,21 +871,21 @@ struct TheiaDisplay : widget::Widget {
 
 		// --- Syphon
 		bool wantSyphon = module->params[TheiaOutput::SYPHON_PARAM].getValue() > 0.5f;
-#if defined THEIA_SYPHON
+#if defined THEIA_SHARE
 		if (wantSyphon && !syphon)
-			syphon = theiaSyphonCreate("Theia");
+			syphon = theiaShareCreate("Theia");
 		if (!wantSyphon && syphon) {
-			theiaSyphonDestroy(syphon);
+			theiaShareDestroy(syphon);
 			syphon = NULL;
 		}
 		if (syphon && newFrame) {
 			GLStateGuard guard;
-			theiaSyphonPublish(syphon, r.tex[r.cur], r.w, r.h);
+			theiaSharePublish(syphon, r.tex[r.cur], r.w, r.h);
 		}
 #else
 		if (wantSyphon) {
 			module->params[TheiaOutput::SYPHON_PARAM].setValue(0.f);
-			note = "Syphon is not in this build";
+			note = "Sharing is not in this build";
 		}
 #endif
 
@@ -967,7 +989,7 @@ struct OutputWidget : TheiaWidget {
 		latch<WhiteLight>(col(0, 4), 85.f, TheiaOutput::WINDOW_PARAM, TheiaOutput::WINDOW_LIGHT, "WINDOW");
 		latch<WhiteLight>(col(1, 4), 85.f, TheiaOutput::FULL_PARAM, TheiaOutput::FULL_LIGHT, "FULLSCREEN");
 		latch<RedLight>(col(2, 4), 85.f, TheiaOutput::REC_PARAM, TheiaOutput::REC_LIGHT, "RECORD");
-		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SYPHON");
+		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SHARE");
 		divider(94.f);
 		const float by = 108.5f;
 		in(col(0, 9), by, TheiaOutput::R_INPUT, "R");

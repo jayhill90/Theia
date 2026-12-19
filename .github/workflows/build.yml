@@ -24,7 +24,8 @@ jobs:
           name: lin-x64
           path: dist/*.vcvplugin
 
-  # Compile-and-link check only. Release builds come from the VCV Library's own toolchain.
+  # Builds an installable Windows package so testers can try changes before a Library release.
+  # Library releases themselves are built by the VCV Library's own toolchain.
   windows:
     runs-on: windows-latest
     defaults:
@@ -42,16 +43,25 @@ jobs:
         run: |
           command -v jq || pacman -S --noconfirm --needed jq || pacman -S --noconfirm --needed mingw-w64-x86_64-jq
           jq --version
+          # A native Windows jq ends lines with CR LF, which would end up inside the package name.
+          REAL_JQ="$(command -v jq)"
+          mkdir -p "$HOME/bin"
+          printf '#!/bin/sh\n"%s" "$@" | tr -d "\\r"\n' "$REAL_JQ" > "$HOME/bin/jq"
+          chmod +x "$HOME/bin/jq"
+          cat "$HOME/bin/jq"
       - name: Get Rack SDK
         run: |
           curl -fL -o sdk.zip https://vcvrack.com/downloads/Rack-SDK-latest-win-x64.zip
           unzip -q sdk.zip -d "$HOME"
       - name: Build
-        run: make RACK_DIR="$HOME/Rack-SDK"
+        run: |
+          export PATH="$HOME/bin:$PATH"
+          make RACK_DIR="$HOME/Rack-SDK" dist
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: win-x64
-          path: plugin.dll
+          name: Theia-windows
+          path: dist/*.vcvplugin
 
   # Both Mac architectures in one job, so a push needs only one macOS runner
   # (they are the scarcest and a second one can sit in the queue until it times out).

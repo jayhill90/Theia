@@ -18,6 +18,8 @@ struct VideoReader {
 
 	std::atomic<bool> running{false};
 	std::atomic<bool> failed{false};
+	/** Set when a play-once file has delivered its last frame. */
+	std::atomic<bool> ended{false};
 	double fps = 0.0;
 
 	~VideoReader() {
@@ -34,13 +36,14 @@ struct VideoReader {
 		return false;
 	}
 
-	void start(const std::string& ffmpeg, const std::string& path, double fps_) {
+	void start(const std::string& ffmpeg, const std::string& path, double fps_, bool loop = true) {
 		stop();
 		fps = fps_;
 		failed = false;
+		ended = false;
 		stopping = false;
 		// fit inside 1280x720, keep aspect
-		std::string cmd = "\"" + ffmpeg + "\" -nostdin -loglevel quiet -stream_loop -1 -i \"" + path + "\" -an -vf "
+		std::string cmd = "\"" + ffmpeg + "\" -nostdin -loglevel quiet " + std::string(loop ? "-stream_loop -1 " : "") + "-i \"" + path + "\" -an -vf "
 			+ string::f("fps=%d/1000,scale=1280:720:force_original_aspect_ratio=decrease", (int) std::round(fps * 1000.0))
 			+ " -f image2pipe -vcodec ppm -";
 #if defined ARCH_WIN
@@ -142,6 +145,11 @@ private:
 		}
 		if (count == 0)
 			failed = true;
+		else {
+			std::lock_guard<std::mutex> lock(mx);
+			if (!stopping)
+				ended = true;
+		}
 #if defined ARCH_WIN
 		_pclose(pipe);
 #else

@@ -31,6 +31,8 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 
 **CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll) respond to CV only, not to video signals.
 
+**Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
+
 **Loops.** A cable loop between video modules is cut and reads as black. For feedback use Feedback or Store, which hand back the previous frame.
 
 ## Your first patch
@@ -76,7 +78,7 @@ Controls
 - **WINDOW**: opens a separate output window you can drag to any display.
 - **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
 - **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
-- **SYPHON**: publishes the picture to other Mac apps (local Intel-Mac builds only).
+- **SHARE**: sends the picture to other apps on the same computer: Spout on Windows (experimental), Syphon on Mac (only in builds you make yourself on an Intel Mac). The sender is called Theia.
 - **Right-click menu**: fullscreen display, VSync, codec (H.264 or ProRes), recordings folder, ffmpeg location.
 
 Inputs
@@ -729,6 +731,8 @@ Outputs
 
 Tips
 - Always lose a little brightness on the way round (Proc with gain below 1) or the screen fills up.
+- To mix it back in, combine it with the new picture using Combine (MAX keeps the brighter of the two) or Fader, and send the result to Output. See Feedback comet.
+- With more than one Output, Feedback returns the frames of the Output it leads to. If its signal reaches a second Output through the first one's THRU jacks, it still reads the first Output's picture.
 
 <br clear="right">
 
@@ -763,16 +767,23 @@ Plays a still image or a looping video file.
 
 Controls
 - **ZOOM, X, Y**
+- **RATE**: video playback speed, from paused through normal (1x) to 4x. Below 1x frames are held; above 1x frames are skipped.
+- **LOOP / ONCE**: loop the video for ever, or play it once and hold the last frame.
 - **Right-click menu**: Load image or video, Restart video, Clear.
 
 Inputs
-- **ZOOM, X, Y** CV.
+- A CV jack under each knob.
+- **RESTART**: a trigger starts the video again from its first frame.
 
 Outputs
 - **R, G, B, Y**.
+- **END**: goes high when a play-once video has finished, and low again when it restarts.
 
 Tips
 - Video needs ffmpeg installed and plays without sound.
+- Playback only runs forwards. Very high rates depend on how fast the computer can decode the file.
+- A restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
+- Patch END back into RESTART through a delay or a sequencer to replay the clip on your own schedule.
 
 <br clear="right">
 

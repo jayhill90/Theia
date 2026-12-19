@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+
+Saved patches from earlier versions open unchanged.
+
+- Bypass now works: a bypassed module is taken out of the picture. Processors pass their input through; generators go black.
+- Source: added a RATE knob with CV for video playback speed (paused to 4x).
+- Source: added a LOOP / ONCE switch, a RESTART trigger input and an END output for video files.
+- Output: the SYPHON button is now SHARE. On Windows it sends the picture to other apps with Spout. This is new and experimental; please report how it behaves on your graphics card.
+- Feedback: when its signal passes through one Output's THRU jacks into a second Output, it reads the first Output's picture, as you would expect.
+
 ## 2.1.0
 
 Saved patches from 2.0.0 open unchanged: no jack was renumbered and no module changed width.

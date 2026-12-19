@@ -59,7 +59,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Soften](docs/manual.md#soften) | Horizontal softener / edge enhancer. |
 | [Bent](docs/manual.md#bent) | Overdriven, misbehaving enhancer. |
 | [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
-| [Source](docs/manual.md#source) | Still image or looping video file (right-click to load). Video needs ffmpeg and plays without its audio. |
+| [Source](docs/manual.md#source) | Still image or video file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Video needs ffmpeg and plays without its audio. |
 | [Polar](docs/manual.md#polar) | Angle and radius ramps with movable centre and repeats. |
 | [Shapes](docs/manual.md#shapes) | Diamond-to-circle-to-square shape with soft edge and gradient; accepts external ramps. |
 | [Drift](docs/manual.md#drift) | Ramps that scroll at a set speed. |
@@ -85,7 +85,7 @@ All on the Output module:
 
 - **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. OBS can capture it as a window.
 - **FULLSCREEN** fills the display chosen in the right-click menu. Press F or Esc in the output window to toggle.
-- **SYPHON** (macOS) publishes a server named "Theia". In OBS add a *Syphon Client* source; VDMX, Resolume, MadMapper and TouchDesigner see it too.
+- **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout (experimental): OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon, which is only present in builds you make yourself on an Intel Mac (see Building).
 - **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUDIO L/R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder.
 
 ## Building
@@ -96,7 +96,7 @@ Needs the Rack 2 SDK.
 make RACK_DIR=/path/to/Rack-SDK install
 ```
 
-Syphon output is optional and only for local Intel-Mac builds: run `./get-syphon.sh` once, then build. Builds without it (including VCV Library builds) leave the SYPHON button inactive.
+Syphon output is optional and only for local Intel-Mac builds: run `./get-syphon.sh` once, then build. Mac builds without it (including VCV Library builds) leave the SHARE button inactive. Spout for Windows is always built in; its source is in `third_party/spout` under its own BSD 2-Clause license.
 
 ## License
 

@@ -15,6 +15,11 @@ SOURCES += $(wildcard src/*.cpp)
 # on Mac and Linux those symbols resolve from the Rack process at load time.
 ifdef ARCH_WIN
 	LDFLAGS += -lopengl32
+	# Spout output: the SpoutGL sources are in third_party/spout and are built into the plugin.
+	SOURCES += $(wildcard third_party/spout/*.cpp)
+	FLAGS += -DTHEIA_SPOUT -Ithird_party/spout
+	LDFLAGS += -ld3d11 -ldxgi -lgdi32 -lcomctl32 -lversion -lwinmm -luser32 -lshell32 -ladvapi32 -lshlwapi -lpsapi -lole32
+	DISTRIBUTABLES += third_party/spout/LICENSE
 endif
 
 # Syphon output: optional, for local Intel-Mac builds only. It is switched on when

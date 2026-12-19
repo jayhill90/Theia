@@ -388,6 +388,9 @@ struct Store : TheiaModule {
 		configOutput(G_OUTPUT, "Stored green");
 		configOutput(B_OUTPUT, "Stored blue");
 		configOutput(LUMA_OUTPUT, "Stored luma");
+		configBypass(R_INPUT, R_OUTPUT);
+		configBypass(G_INPUT, G_OUTPUT);
+		configBypass(B_INPUT, B_OUTPUT);
 		initTaps();
 	}
 

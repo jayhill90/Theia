@@ -72,9 +72,9 @@ static const char* PRELUDE =
 	"  vec3 k = clamp(abs(fract(vec3(c.x) + vec3(0.0, 0.6666667, 0.3333333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);\n"
 	"  return clamp(c.z, 0.0, 4.0) * mix(vec3(1.0), k, clamp(c.y, 0.0, 1.0));\n"
 	"}\n"
-	"vec3 prevFrame(vec2 q) {\n"
+	"vec3 prevFrameOf(sampler2D s, vec2 q) {\n"
 	"  float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);\n"
-	"  return texture2D(uPrev, vec2(q.x, 1.0 - q.y)).rgb * inside;\n"
+	"  return texture2D(s, vec2(q.x, 1.0 - q.y)).rgb * inside;\n"
 	"}\n";
 
 void Graph::scan() {
@@ -94,8 +94,11 @@ void Graph::scan() {
 		engine::Module* m = eng->getModule(id);
 		if (!m)
 			continue;
-		if (TheiaModule* t = dynamic_cast<TheiaModule*>(m))
+		if (TheiaModule* t = dynamic_cast<TheiaModule*>(m)) {
 			theiaModules.push_back(t);
+			// bypassing a module changes the picture, so it must trigger a rebuild
+			mix(t->isBypassed() ? 0x5bd1e995ULL : 0x1b873593ULL);
+		}
 		if (!sync) {
 			if (SyncSource* s = dynamic_cast<SyncSource*>(m))
 				sync = s;
@@ -186,7 +189,21 @@ std::string Builder::out(TheiaModule* m, int outputId) {
 		return "0.0";
 	inProgress.insert(pk);
 	modules.insert(m);
-	std::string e = m->emit(*this, outputId);
+	std::string e;
+	if (m->isBypassed()) {
+		// A bypassed module passes its bypass-routed input straight through and is black otherwise,
+		// matching what Rack does with the voltages on its ports.
+		e = "0.0";
+		for (const engine::Module::BypassRoute& br : m->bypassRoutes) {
+			if (br.outputId == outputId) {
+				e = in(m, br.inputId);
+				break;
+			}
+		}
+	}
+	else {
+		e = m->emit(*this, outputId);
+	}
 	inProgress.erase(pk);
 	std::string n = tmp("(" + e + ")");
 	scopes.back().memo[key] = n;

@@ -1,0 +1,73 @@
+name: Spout test report (Windows)
+description: Tell us whether the SHARE button works on your Windows machine.
+title: "[Spout test] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Spout output is new and could not be tested by the developer, who has no Windows machine. A report from you,
+        working or not, is what gets it released. To test: add a VCO and an Output, patch SIN to R, press SHARE on Output,
+        then look for a sender called "Theia" in a Spout receiver (OBS with the Spout plugin, Resolume, TouchDesigner,
+        or the Spout demo receiver).
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works - the picture shows up in the receiver
+        - Sender appears but the picture is black, frozen, flipped or wrong
+        - No "Theia" sender appears
+        - Rack crashes or freezes when SHARE is pressed
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Theia version or test build
+      description: The version number, or the date and commit of the test build you downloaded.
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics hardware and driver
+      placeholder: "NVIDIA RTX 3060, driver 566.14 / Intel UHD 620 / AMD RX 6600"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiving app and version
+      placeholder: "OBS 31 with Spout plugin 1.9 / Resolume Arena 7.22"
+    validations:
+      required: true
+  - type: input
+    id: rack
+    attributes:
+      label: VCV Rack version and edition
+      placeholder: "Rack Pro 2.6.6 standalone"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What you saw
+      description: Include the video format (shown under the Output screen), whether the picture keeps up with Rack, and anything odd. A screenshot of the receiver helps.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Rack log (required if it did not work)
+      description: Quit Rack, then attach or paste log.txt from Help > Open user folder. After a crash, grab it before starting Rack again.
+      render: text
+    validations:
+      required: false

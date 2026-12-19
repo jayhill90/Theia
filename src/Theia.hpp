@@ -207,6 +207,13 @@ struct Builder {
 	std::vector<CvSlot> cvSlots;
 	std::set<TheiaModule*> modules;
 	int counter = 0;
+	/** Which picture Feedback reads: the rendering Output's previous frame ("uPrev") unless the signal
+	path runs through another Output's THRU jacks, in which case it is that Output's picture. */
+	std::vector<std::string> prevStack;
+	std::map<int64_t, std::string> outputSamplers;
+	std::string prev() const {
+		return prevStack.empty() ? std::string("uPrev") : prevStack.back();
+	}
 
 	Builder() {
 		scopes.push_back(Scope());
