@@ -7,7 +7,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 - [Modules](#modules)
   - System: [Sync](#sync), [Output](#output)
   - Generators: [Ramps](#ramps), [VCO](#vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Color](#color)
-  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Mult](#mult), [Matrix](#matrix), [Combine](#combine), [Keyer](#keyer)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Combine](#combine), [Keyer](#keyer)
   - Shaping: [Scale](#scale), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
   - Colour: [Proc Amp](#proc-amp), [Component](#component)
   - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
@@ -90,7 +90,7 @@ Outputs
 - **THRU OUT B+W**: the finished picture in black and white.
 
 Tips
-- A patch can have several Output modules, each with its own window, recording and Syphon feed. Patch one Output's THRU jacks through more modules into the next (see Two outputs).
+- A patch can have several Output modules, each with its own window, recording and SHARE feed. Patch one Output's THRU jacks through more modules into the next (see Two outputs).
 - Recording needs ffmpeg installed on the computer. Files go to Movies/Theia (or Videos/Theia).
 - The picture is rendered at Rack's screen frame rate, so a low setting in View > Frame rate makes video and recordings choppy.
 
@@ -386,11 +386,11 @@ Tips
 
 <br clear="right">
 
-#### Mult
+#### Multiply
 
-<img src="modules/Multiply.png" alt="Mult panel" height="380" align="right">
+<img src="modules/Multiply.png" alt="Multiply panel" height="380" align="right">
 
-Multiplies two signals.
+Multiplies two signals. The panel reads MULT.
 
 Controls
 - **RING / UNI**: UNI is plain A x B (black wherever either is black). RING multiplies around mid grey, like a ring modulator.
@@ -749,7 +749,7 @@ Controls
 - **FREEZE**.
 
 Inputs
-- **R, G, B IN**; **WRITE**: a key that decides where the input is stored (unpatched = everywhere); **FRZ CV**; a CV jack under each knob.
+- **R, G, B IN** (with only R IN patched the stored picture is monochrome); **WRITE**: a key that decides where the input is stored (unpatched = everywhere); **FRZ CV**; a CV jack under each knob.
 
 Outputs
 - **R, G, B, Y**.
@@ -763,7 +763,7 @@ Tips
 
 <img src="modules/Image.png" alt="Source panel" height="380" align="right">
 
-Plays a still image or a looping video file.
+Plays a still image or a video file.
 
 Controls
 - **ZOOM, X, Y**
@@ -814,7 +814,8 @@ Controls
 - **SCAN**: H counts along lines, V down columns.
 
 Inputs
-- **CLOCK**, **RESET**.
+- **CLOCK**
+- **RESET**: holds the count at zero while it is high.
 
 Outputs
 - **8, 4, 2, 1** bits; **STAIRS** (16 steps).
@@ -940,7 +941,7 @@ Keying between two patterns. The two triangle ramps go through Combine's MIN out
 Things to try
 - Key's THRESH sets the box size; SOFT blends the edge.
 - Use a single ramp in place of Combine for a plain left-to-right wipe.
-- Put an LFO into THR CV to animate it.
+- Put an LFO into the CV jack under THRESH to animate it.
 
 ### Colorizer
 
@@ -1119,8 +1120,8 @@ These use ordinary Rack modules alongside Theia, so there is no patch file for t
 - **Colour from the mix.** Patch Spectrum's MID and AIR outputs into Color's hue and brightness inputs.
 - **Draw the sound.** Patch an audio signal into Trace and send LINE to Output. POS at the centre puts 0 V mid-screen.
 - **Bars from pitch.** Patch an audio oscillator straight into Output or a Fader input. Its pitch sets the number of horizontal bars. Tune it with Sync's V/OCT output, or hard-sync it from FRAME, to make the bars stand still.
-- **Sequenced pictures.** Any gate or stepped CV works on any Theia CV input: a sequencer into Poster's LEVELS CV, Key's THR CV or Polar's SPIN changes the picture in time with the pattern.
-- **Record it.** Patch the same audio into Output's AUDIO L and R inputs before pressing RECORD so the file has sound.
+- **Sequenced pictures.** Any gate or stepped CV works on any Theia CV input: a sequencer into Poster's LEVELS CV, Key's THRESH CV or Polar's SPIN changes the picture in time with the pattern.
+- **Record it.** Patch the same audio into Output's AUD L and AUD R inputs before pressing RECORD so the file has sound.
 
 ## If something looks wrong
 

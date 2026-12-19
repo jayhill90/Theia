@@ -8,7 +8,7 @@ To publish a new version:
 2. Push, and wait for the GitHub Actions build to pass on all platforms.
 3. Post a comment in the thread with the version and the full commit hash (not a branch name):
 
-       Theia 2.1.0
+       Theia <version>
        Commit: <full commit hash, from `git rev-parse HEAD`>
 
 A Library maintainer builds that commit and replies when it is published.

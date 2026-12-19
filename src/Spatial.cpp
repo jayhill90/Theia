@@ -439,7 +439,6 @@ struct ImageWidget : TheiaWidget {
 			}
 			if (reader.failed.load())
 				m->videoFailed = true;
-			m->videoEnded = reader.ended.load();
 			// advance by as many frames as the picture did; show the newest
 			VideoReader::Frame f, latest;
 			bool got = false;
@@ -450,6 +449,8 @@ struct ImageWidget : TheiaWidget {
 			}
 			if (got)
 				uploadVideoFrame(m, latest);
+			// END goes high only when the last frame is on screen, not when decoding finishes
+			m->videoEnded = reader.drained();
 		}
 		TheiaWidget::step();
 	}

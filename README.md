@@ -1,6 +1,6 @@
 # Theia
 
-Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio: sync, ramps, oscillators, keyers, mixers and colour processors, then send the picture to a window, a second display, Syphon or a video file.
+Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio: sync, ramps, oscillators, keyers, mixers and colour processors, then send the picture to a window, a second display, other apps (Spout on Windows, Syphon on Mac) or a video file.
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
@@ -29,7 +29,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 - **Levels:** black to white is 0 to 5 V on the cable (the docs and shader code call this 0 to 1). Each cable is one channel, as on hardware: patch R, G and B separately.
 - **CV and audio into video:** any Theia input also accepts ordinary Rack signals, with 5 V = 1.0. One frame's worth of samples is laid out from the top of the picture to the bottom, so an LFO moves the whole frame and audio-rate signals draw horizontal bars. Use **Scale** to convert +/-5 V or 0-10 V sources.
 - **Time:** frames are locked to the audio engine's sample clock. **Sync** sets the format and gives you frame-locked CV (frame pulse, frame ramp, 1 V/oct of the frame rate) so audio oscillators can be tuned or hard-synced to the picture.
-- **Cable loops** between video modules are broken with black. For video feedback use **Feedback**, which returns the previous output frame.
+- **Cable loops** between video modules are broken with black. For video feedback use **Feedback**, which returns the previous output frame, or **Store**, whose outputs are one frame late.
 - Every patched video output also carries a voltage: its signal scanned corner to corner once per frame, 5 V = white. This needs an Output module in the patch.
 - Counter, Shift and Latch replay their clock along each line (or column) in 96 steps, so they are blocky by nature and cost more GPU time than other modules.
 
@@ -38,14 +38,14 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | Module | Function |
 |---|---|
 | [Sync](docs/manual.md#sync) | Format master (720p, 1080p, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
-| [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, Syphon, recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
+| [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, sharing to other apps (Spout / Syphon), recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
 | [Ramps](docs/manual.md#ramps) | H and V ramps, inverted and triangle versions, phase shift. |
 | [VCO](docs/manual.md#vco) | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
 | [Quad](docs/manual.md#quad) | Quadrature oscillator, four phases. |
 | [Fader](docs/manual.md#fader) | Crossfader / VCA. With a key as CV it is a keyer. |
 | [Proc](docs/manual.md#proc) | Gain, bias, invert, clip. |
 | [Key](docs/manual.md#key) | Hard / soft key generator. |
-| [Multiply](docs/manual.md#mult) | Four-quadrant multiplier. |
+| [Multiply](docs/manual.md#multiply) | Four-quadrant multiplier. |
 | [Scale](docs/manual.md#scale) | Quad CV range converter. |
 | [Matrix](docs/manual.md#matrix) | 3x3 matrix mixer / colourizer. |
 | [Combine](docs/manual.md#combine) | Min, max, sum, difference. |
@@ -86,7 +86,7 @@ All on the Output module:
 - **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. OBS can capture it as a window.
 - **FULLSCREEN** fills the display chosen in the right-click menu. Press F or Esc in the output window to toggle.
 - **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout (experimental): OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon, which is only present in builds you make yourself on an Intel Mac (see Building).
-- **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUDIO L/R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder.
+- **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder.
 
 ## Building
 

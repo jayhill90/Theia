@@ -65,6 +65,12 @@ struct VideoReader {
 		running = false;
 	}
 
+	/** True once a play-once file has ended and every decoded frame has been taken. */
+	bool drained() {
+		std::lock_guard<std::mutex> lock(mx);
+		return ended.load() && q.empty();
+	}
+
 	/** Take the next decoded frame if one is ready. */
 	bool pop(Frame& f) {
 		std::unique_lock<std::mutex> lock(mx);
