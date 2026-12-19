@@ -1,0 +1,69 @@
+name: Feature request
+description: Suggest a new module or a change to an existing one.
+title: "[Request] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Theia to do?
+      description: Describe the result you want, and the kind of patch you would use it in.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Is there hardware or software that already does this?
+      description: A link or a name helps us understand the behaviour you have in mind.
+    validations:
+      required: false
+  - type: dropdown
+    id: modules
+    attributes:
+      label: Does it concern an existing module?
+      multiple: true
+      options:
+        - A new module
+        - Sync
+        - Output
+        - Ramps
+        - VCO
+        - Quad
+        - Fader
+        - Proc
+        - Key
+        - Multiply
+        - Scale
+        - Matrix
+        - Combine
+        - Folds
+        - Curves
+        - Compare
+        - Poster
+        - Rectify
+        - Proc Amp
+        - Component
+        - Soften
+        - Bent
+        - Feedback
+        - Source
+        - Polar
+        - Shapes
+        - Drift
+        - Rotate
+        - Edges
+        - Color
+        - Keyer
+        - Noise
+        - Bits
+        - Trace
+        - Slices
+        - Spectrum
+        - Logic
+        - Counter
+        - Shift
+        - Latch
+        - Grid
+        - Store
+    validations:
+      required: false

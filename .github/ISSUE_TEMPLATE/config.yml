@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Theia manual
+    url: https://github.com/jayhill90/Theia/blob/main/docs/manual.md
+    about: Every module explained, sixteen example patches, and a short troubleshooting list. Please check it first.

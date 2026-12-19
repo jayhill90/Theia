@@ -1,0 +1,224 @@
+name: Bug report
+description: Something in Theia crashes, looks wrong or does not work as the manual says.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Theia draws its picture on the graphics card, so problems often depend on the
+        exact patch, operating system and graphics hardware. Please fill in every required field: without the
+        patch and the system details we usually cannot reproduce the problem.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I am using the latest version of Theia (Library > Update all in Rack).
+          required: true
+        - label: I searched the existing issues and this has not been reported.
+          required: true
+
+  - type: input
+    id: theia-version
+    attributes:
+      label: Theia version
+      description: Shown next to Theia under Library > Plugins in Rack's menu bar, or in the module's right-click menu.
+      placeholder: "2.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: rack-version
+    attributes:
+      label: VCV Rack version and edition
+      description: Shown at the right of Rack's menu bar. Say whether it is Free, Pro standalone, or Pro running as a plugin in a DAW (and which DAW).
+      placeholder: "Rack Pro 2.6.6 standalone"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: Operating system version
+      placeholder: "macOS 14.8, Windows 11 24H2, Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics hardware
+      description: The graphics card or chip. Rack writes it near the top of log.txt on the line starting "Renderer:".
+      placeholder: "Intel Iris Plus 655, Apple M2, NVIDIA RTX 3060"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: modules
+    attributes:
+      label: Which module or modules?
+      description: Choose every module the problem involves.
+      multiple: true
+      options:
+        - Sync
+        - Output
+        - Ramps
+        - VCO
+        - Quad
+        - Fader
+        - Proc
+        - Key
+        - Multiply
+        - Scale
+        - Matrix
+        - Combine
+        - Folds
+        - Curves
+        - Compare
+        - Poster
+        - Rectify
+        - Proc Amp
+        - Component
+        - Soften
+        - Bent
+        - Feedback
+        - Source
+        - Polar
+        - Shapes
+        - Drift
+        - Rotate
+        - Edges
+        - Color
+        - Keyer
+        - Noise
+        - Bits
+        - Trace
+        - Slices
+        - Spectrum
+        - Logic
+        - Counter
+        - Shift
+        - Latch
+        - Grid
+        - Store
+        - Not sure / the whole plugin
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - Rack crashes or freezes
+        - Black screen or "SHADER ERROR"
+        - Picture looks wrong
+        - A control, input or output does not work
+        - Output window, fullscreen or Syphon
+        - Recording or video file playback
+        - Slow / low frame rate
+        - Panel or label problem
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what you see. If Output shows a message under its screen, copy it here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that makes it happen, starting from the attached patch or from an empty rack.
+      placeholder: |
+        1. Open the attached patch
+        2. Turn FREQ on the VCO fully up
+        3. The Output screen goes black
+    validations:
+      required: true
+
+  - type: textarea
+    id: patch
+    attributes:
+      label: Patch file
+      description: |
+        Attach the patch that shows the problem. GitHub does not accept .vcv files directly, so put it in a .zip first,
+        then drag the .zip into this box. Please remove modules that are not needed to show the problem.
+        If it happens with any patch, write "any patch" and say which modules you added.
+      placeholder: Drag your zipped .vcv patch here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Rack log
+      description: |
+        Reproduce the problem, quit Rack, then attach or paste log.txt. To find it, choose Help > Open user folder in Rack.
+        (macOS: ~/Library/Application Support/Rack2, Windows: %LOCALAPPDATA%\Rack2, Linux: ~/.local/share/Rack2.)
+        After a crash, attach the log before starting Rack again, because starting Rack replaces it.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: format
+    attributes:
+      label: Video format
+      description: The format shown on the Sync module, or under the Output screen. Without a Sync module it is 1280x720 60 fps.
+      placeholder: "1920x1080 60 fps"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Often
+        - Only once so far
+    validations:
+      required: true
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or recordings
+      description: A screenshot of the patch in Rack and of the picture helps a lot. Drag images or a short video here.
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: For example the display setup (second monitor, projector), Rack's frame rate setting (View > Frame rate), whether ffmpeg is installed for recording problems, or whether it worked in an earlier version.
+    validations:
+      required: false
