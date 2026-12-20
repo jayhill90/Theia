@@ -21,6 +21,10 @@ ifdef ARCH_WIN
 	LDFLAGS += -ld3d11 -ldxgi -lgdi32 -lcomctl32 -lversion -lwinmm -luser32 -lshell32 -ladvapi32 -lshlwapi -lpsapi -lole32
 	DISTRIBUTABLES += third_party/spout/LICENSE
 endif
+# Third-party code: its warnings (mostly MSVC-only pragmas) are not ours to fix and bury our own.
+build/third_party/%.cpp.o: CXXFLAGS += -w
+# Our own bridge file includes Spout's headers; quiet only the two warnings they raise there.
+build/src/SpoutBridge.cpp.o: CXXFLAGS += -Wno-unknown-pragmas -Wno-unused-variable
 
 # Syphon output: optional, for local Intel-Mac builds only. It is switched on when
 # dep/Syphon.framework exists (run ./get-syphon.sh). Library and cross-compiled builds
