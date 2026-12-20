@@ -296,8 +296,11 @@
 
 */
 
-// SpoutUtils functions are always compiled exported
-#define SPOUT_DLLEXP	__declspec(dllexport)
+// Theia: upstream forces __declspec(dllexport) here. In a MinGW build, one exported
+// symbol switches off automatic export of all the others, which hid the plugin's init()
+// from Rack ("Failed to read init() symbol"). Spout is built into the plugin, so nothing
+// of it needs exporting.
+#define SPOUT_DLLEXP
 
 #include "SpoutUtils.h"
 

@@ -58,6 +58,12 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           make RACK_DIR="$HOME/Rack-SDK" dist
           ls -la dist
+      - name: Check that Rack can find the plugin's entry point
+        run: |
+          # Rack looks up init() by name. If it is not exported the plugin fails to load.
+          objdump -p plugin.dll | sed -n '/Ordinal\/Name Pointer/,/^$/p' > exports.txt
+          wc -l exports.txt
+          grep -E '[[:space:]]init$' exports.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Theia-windows
