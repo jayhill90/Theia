@@ -11,7 +11,7 @@ using namespace theia;
 // ---------------------------------------------------------------- Soften (horizontal softener / enhancer)
 
 struct Soften : TheiaModule {
-	enum ParamId { AMOUNT_PARAM, WIDTH_PARAM, PARAMS_LEN };
+	enum ParamId { AMOUNT_PARAM, WIDTH_PARAM, AXIS_PARAM, PARAMS_LEN };
 	enum InputId { CV_INPUT, IN_INPUT, WIDTH_INPUT = IN_INPUT + 3, INPUTS_LEN };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
@@ -20,6 +20,7 @@ struct Soften : TheiaModule {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configParam(AMOUNT_PARAM, -1.f, 1.f, 0.5f, "Enhance < > soften");
 		configParam(WIDTH_PARAM, 0.f, 1.f, 0.3f, "Filter width");
+		configSwitch(AXIS_PARAM, 0.f, 1.f, 0.f, "Works", {"Along each line", "Down each column"});
 		configInput(CV_INPUT, "Amount");
 		configInput(WIDTH_INPUT, "Filter width");
 		for (int i = 0; i < 3; i++) {
@@ -28,6 +29,8 @@ struct Soften : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -39,7 +42,8 @@ struct Soften : TheiaModule {
 		// tap spacing: 1 px .. 3% of the line
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string wd = b.tmp("clamp(" + b.par(this, WIDTH_PARAM) + " + " + b.in(this, WIDTH_INPUT) + ", 0.0, 1.0)");
-			return "vec2(1.0 / uRes.x + 0.03 * " + wd + " * " + wd + ", 0.0)";
+			std::string k = "0.03 * " + wd + " * " + wd;
+			return "mix(vec2(1.0 / uRes.x + " + k + ", 0.0), vec2(0.0, 1.0 / uRes.y + " + k + " * uRes.x / uRes.y), " + b.par(this, AXIS_PARAM) + ")";
 		});
 		std::string a = b.shared(this, "a", "float", [&]() {
 			return "clamp(" + b.par(this, AMOUNT_PARAM) + " + " + b.in(this, CV_INPUT) + ", -1.0, 1.0)";
@@ -60,6 +64,10 @@ struct SoftenWidget : TheiaWidget {
 		divider(55.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 68.f + 18.f * i;
+			if (i == 0) {
+				sw2(col(0, 1), y, Soften::AXIS_PARAM, "V");
+				label(col(0, 1), y + 6.f, "H", 7.5f);
+			}
 			in(col(0, 2), y, Soften::IN_INPUT + i, "IN");
 			out(col(1, 2), y, Soften::OUT_OUTPUT + i, "OUT");
 		}
@@ -71,7 +79,7 @@ Model* modelSoften = createModel<Soften, SoftenWidget>("Soften");
 // ---------------------------------------------------------------- Bent (overdriven, misbehaving enhancer)
 
 struct Bent : TheiaModule {
-	enum ParamId { DRIVE_PARAM, DELAY_PARAM, RING_PARAM, PARAMS_LEN };
+	enum ParamId { DRIVE_PARAM, DELAY_PARAM, RING_PARAM, AXIS_PARAM, PARAMS_LEN };
 	enum InputId { CV_INPUT, IN_INPUT, DELAY_INPUT = IN_INPUT + 3, RING_INPUT, INPUTS_LEN };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
@@ -81,6 +89,7 @@ struct Bent : TheiaModule {
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.3f, "Drive");
 		configParam(DELAY_PARAM, 0.f, 1.f, 0.2f, "Delay");
 		configParam(RING_PARAM, 0.f, 1.f, 0.f, "Ringing");
+		configSwitch(AXIS_PARAM, 0.f, 1.f, 0.f, "Works", {"Along each line", "Down each column"});
 		configInput(CV_INPUT, "Drive");
 		configInput(DELAY_INPUT, "Delay");
 		configInput(RING_INPUT, "Ringing");
@@ -90,6 +99,8 @@ struct Bent : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -100,7 +111,8 @@ struct Bent : TheiaModule {
 		std::string f = b.func(this, IN_INPUT + i);
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string dl = b.tmp("clamp(" + b.par(this, DELAY_PARAM) + " + " + b.in(this, DELAY_INPUT) + ", 0.0, 1.0)");
-			return "vec2(1.0 / uRes.x + 0.12 * " + dl + " * " + dl + ", 0.0)";
+			std::string k = "0.12 * " + dl + " * " + dl;
+			return "mix(vec2(1.0 / uRes.x + " + k + ", 0.0), vec2(0.0, 1.0 / uRes.y + " + k + " * uRes.x / uRes.y), " + b.par(this, AXIS_PARAM) + ")";
 		});
 		std::string g = b.shared(this, "g", "float", [&]() {
 			return "12.0 * max(" + b.par(this, DRIVE_PARAM) + " + " + b.in(this, CV_INPUT) + ", 0.0)";
@@ -125,6 +137,10 @@ struct BentWidget : TheiaWidget {
 		divider(55.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 68.f + 18.f * i;
+			if (i == 0) {
+				sw2(col(0, 1), y, Bent::AXIS_PARAM, "V");
+				label(col(0, 1), y + 6.f, "H", 7.5f);
+			}
 			in(col(0, 2), y, Bent::IN_INPUT + i, "IN");
 			out(col(1, 2), y, Bent::OUT_OUTPUT + i, "OUT");
 		}
@@ -155,6 +171,7 @@ struct Feedback : TheiaModule {
 		configOutput(G_OUTPUT, "Previous frame green");
 		configOutput(B_OUTPUT, "Previous frame blue");
 		configOutput(LUMA_OUTPUT, "Previous frame luma");
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -241,6 +258,7 @@ struct StillImage : TheiaModule {
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
 		configOutput(LUMA_OUTPUT, "Luma");
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -459,6 +477,7 @@ struct ImageWidget : TheiaWidget {
 		StillImage* m = dynamic_cast<StillImage*>(module);
 		if (!m)
 			return;
+		TheiaWidget::appendContextMenu(menu);
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Load image or video...", "", [m]() {
 			osdialog_filters* filters = osdialog_filters_parse("Image or video:png,jpg,jpeg,bmp,tga,gif,mp4,mov,m4v,mkv,avi,webm,mpg,mpeg");

@@ -48,4 +48,13 @@ void init(Plugin* p) {
 	p->addModel(modelDualVCO);
 	p->addModel(modelSum);
 	p->addModel(modelNonlinear);
+	p->addModel(modelWarp);
+	p->addModel(modelMirror);
+	p->addModel(modelPalette);
+	p->addModel(modelSwitcher);
+	p->addModel(modelVector);
+	p->addModel(modelPattern);
+	p->addModel(modelScanner);
+	p->addModel(modelDelay);
+	p->addModel(modelTitles);
 }

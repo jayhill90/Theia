@@ -1,8 +1,10 @@
-// Syphon server bridge (macOS). Built only when dep/Syphon.framework is present.
+// Syphon server bridge (macOS). Syphon itself is compiled in from third_party/syphon.
 #import <Cocoa/Cocoa.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl.h>
-#import <Syphon/Syphon.h>
+// The Makefile sets SYPHON_UNIQUE_CLASS_NAME_PREFIX; this header turns it into the class names.
+#import "SyphonBuildMacros.h"
+#import "SyphonServer.h"
 
 extern "C" {
 

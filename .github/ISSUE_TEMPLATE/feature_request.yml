@@ -68,5 +68,14 @@ body:
         - Dual VCO
         - Sum
         - Nonlinear
+        - Warp
+        - Mirror
+        - Delay
+        - Palette
+        - Switcher
+        - Vector
+        - Pattern
+        - Titles
+        - Scanner
     validations:
       required: false

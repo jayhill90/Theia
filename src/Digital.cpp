@@ -11,13 +11,12 @@ to its left, so these modules walk along the line (or column) in SCAN_STEPS samp
 current pixel and replay the clock. That gives the logic a resolution of 1/SCAN_STEPS of the
 picture and costs SCAN_STEPS evaluations of whatever feeds the clock.
 */
-static const int SCAN_STEPS = 96;
 
 /** Emits the scan loop. Inside `body`, `sp` is the sample position and `e` is 1.0 on a rising clock edge. */
 void scanLoop(Builder& b, const std::string& clk, const std::string& axis, const std::string& body) {
 	int id = b.counter++;
 	std::string s = string::f("  float pc%d = 0.0;\n  float lim%d = mix(p.x, p.y, ", id, id) + axis + ");\n";
-	s += string::f("  for (int i = 0; i < %d; i++) {\n    float sx = (float(i) + 0.5) / %d.0;\n    if (sx > lim%d) break;\n", SCAN_STEPS, SCAN_STEPS, id);
+	s += string::f("  for (int i = 0; i < %d; i++) {\n    float sx = (float(i) + 0.5) / %d.0;\n    if (sx > lim%d) break;\n", b.scanSteps, b.scanSteps, id);
 	s += "    vec2 sp = mix(vec2(sx, p.y), vec2(p.x, sx), " + axis + ");\n";
 	s += "    float c = step(0.5, " + clk + "(sp));\n";
 	s += string::f("    float e = c * (1.0 - pc%d);\n", id) + body + string::f("    pc%d = c;\n  }\n", id);
@@ -391,6 +390,8 @@ struct Store : TheiaModule {
 		configBypass(R_INPUT, R_OUTPUT);
 		configBypass(G_INPUT, G_OUTPUT);
 		configBypass(B_INPUT, B_OUTPUT);
+		rgbIn(R_INPUT, G_INPUT, B_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 

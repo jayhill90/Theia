@@ -287,7 +287,7 @@ Model* modelRotate = createModel<Rotate, RotateWidget>("Rotate");
 // ---------------------------------------------------------------- Edges (triple high-pass / edge extractor)
 
 struct Edges : TheiaModule {
-	enum ParamId { WIDTH_PARAM, GAIN_PARAM, MODE_PARAM, PARAMS_LEN };
+	enum ParamId { WIDTH_PARAM, GAIN_PARAM, MODE_PARAM, AXIS_PARAM, PARAMS_LEN };
 	enum InputId { CV_INPUT, IN_INPUT, GAIN_INPUT = IN_INPUT + 3, INPUTS_LEN };
 	enum OutputId { OUT_OUTPUT, OUTPUTS_LEN = OUT_OUTPUT + 3 };
 	enum { THEIA_ENUMS_END };
@@ -297,6 +297,7 @@ struct Edges : TheiaModule {
 		configParam(WIDTH_PARAM, 0.f, 1.f, 0.2f, "Filter width (cutoff)");
 		configParam(GAIN_PARAM, 0.f, 8.f, 2.f, "Gain");
 		configSwitch(MODE_PARAM, 0.f, 1.f, 1.f, "Mode", {"High-pass around mid grey", "Edges (rectified)"});
+		configSwitch(AXIS_PARAM, 0.f, 1.f, 0.f, "Works", {"Along each line (finds vertical edges)", "Down each column (finds horizontal edges)"});
 		configInput(CV_INPUT, "Width");
 		configInput(GAIN_INPUT, "Gain");
 		for (int i = 0; i < 3; i++) {
@@ -305,6 +306,8 @@ struct Edges : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -315,7 +318,8 @@ struct Edges : TheiaModule {
 		std::string f = b.func(this, IN_INPUT + i);
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string wd = b.tmp("clamp(" + b.par(this, WIDTH_PARAM) + " + " + b.in(this, CV_INPUT) + ", 0.0, 1.0)");
-			return "vec2(1.0 / uRes.x + 0.04 * " + wd + " * " + wd + ", 0.0)";
+			std::string k = "0.04 * " + wd + " * " + wd;
+			return "mix(vec2(1.0 / uRes.x + " + k + ", 0.0), vec2(0.0, 1.0 / uRes.y + " + k + " * uRes.x / uRes.y), " + b.par(this, AXIS_PARAM) + ")";
 		});
 		std::string c = b.tmp(f + "(p)");
 		std::string hp = b.tmp("(" + c + " - (0.4 * " + c + " + 0.24 * (" + f + "(p - " + d + ") + " + f + "(p + " + d + ")) + 0.06 * (" + f + "(p - 2.0 * " + d + ") + " + f + "(p + 2.0 * " + d + ")))) * max(" + b.par(this, GAIN_PARAM) + " + 8.0 * " + b.in(this, GAIN_INPUT) + ", 0.0)");
@@ -335,6 +339,10 @@ struct EdgesWidget : TheiaWidget {
 		divider(56.f);
 		for (int i = 0; i < 3; i++) {
 			float y = 69.f + 18.f * i;
+			if (i == 0) {
+				sw2(col(0, 1), y, Edges::AXIS_PARAM, "V");
+				label(col(0, 1), y + 6.f, "H", 7.5f);
+			}
 			in(col(0, 2), y, Edges::IN_INPUT + i, "IN");
 			out(col(1, 2), y, Edges::OUT_OUTPUT + i, "OUT");
 		}
@@ -363,6 +371,7 @@ struct Color : TheiaModule {
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -428,6 +437,9 @@ struct Keyer : TheiaModule {
 		configBypass(FGR_INPUT, R_OUTPUT);
 		configBypass(FGG_INPUT, G_OUTPUT);
 		configBypass(FGB_INPUT, B_OUTPUT);
+		rgbIn(FGR_INPUT, FGG_INPUT, FGB_INPUT);
+		rgbIn(BGR_INPUT, BGG_INPUT, BGB_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 

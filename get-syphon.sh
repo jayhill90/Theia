@@ -1,12 +1,4 @@
 #!/bin/bash
-# Optional, Intel Macs only: fetch the Syphon SDK so local builds include Syphon output.
-set -e
-cd "$(dirname "$0")"
-mkdir -p dep
-cd dep
-curl -L -o syphon.zip https://github.com/Syphon/Syphon-Framework/releases/download/5/Syphon.SDK.5.zip
-unzip -q -o syphon.zip
-rm -rf Syphon.framework
-mv "Syphon SDK 5/Syphon.framework" .
-rm -rf "Syphon SDK 5" __MACOSX syphon.zip .syphon-id
-echo "Syphon.framework is in dep/. Rebuild the plugin."
+# No longer needed. Since Theia 2.3, Syphon is built into the plugin from the source in
+# third_party/syphon, on Intel and Apple Silicon Macs alike. Nothing to download.
+echo "Not needed any more: Syphon is built in from third_party/syphon. Just build the plugin."

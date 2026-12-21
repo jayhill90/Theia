@@ -134,6 +134,14 @@ struct TheiaWidget : app::ModuleWidget {
 		}
 	}
 
+	void appendContextMenu(ui::Menu* menu) override {
+		TheiaModule* tm = dynamic_cast<TheiaModule*>(module);
+		if (!tm || tm->rgbIns.empty())
+			return;
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createBoolPtrMenuItem("One-cable colour (G and B follow the R cable)", "", &tm->oneCable));
+	}
+
 	/** Centre x of column i of n. */
 	float col(int i, int n) {
 		return W * (i + 0.5f) / n;

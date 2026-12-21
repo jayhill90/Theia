@@ -4,7 +4,7 @@ Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and eighteen example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and twenty-one example patches you can open in Rack.
 
 ## Examples
 
@@ -31,7 +31,8 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 - **Time:** frames are locked to the audio engine's sample clock. **Sync** sets the format and gives you frame-locked CV (frame pulse, frame ramp, 1 V/oct of the frame rate) so audio oscillators can be tuned or hard-synced to the picture.
 - **Cable loops** between video modules are broken with black. For video feedback use **Feedback**, which returns the previous output frame, or **Store**, whose outputs are one frame late.
 - Every patched video output also carries a voltage: its signal scanned corner to corner once per frame, 5 V = white. This needs an Output module in the patch.
-- Counter, Shift and Latch replay their clock along each line (or column) in 96 steps, so they are blocky by nature and cost more GPU time than other modules.
+- Counter, Shift and Latch replay their clock along each line (or column) in 96 steps (192 or 384 from Output's right-click menu), so they are blocky by nature and cost more GPU time than other modules.
+- **One cable for colour:** when only the R input of a colour module is patched, from the R output of another colour module, G and B follow. It is on for newly added modules and off in patches saved before 2.3; each module has a switch in its right-click menu.
 
 ## Modules
 
@@ -81,6 +82,15 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Latch](docs/manual.md#latch) | Triple D flip-flop with shared clock. |
 | [Grid](docs/manual.md#grid) | Low-resolution bit patterns (XOR, AND, rings and animated variants) plus stepped ramps for pixelating anything position-driven. |
 | [Store](docs/manual.md#store) | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
+| [Warp](docs/manual.md#warp) | Moves any picture under the control of two signals: ripples, scan-line displacement, melting. |
+| [Mirror](docs/manual.md#mirror) | Mirrors any picture left-right, top-bottom or four ways, or folds it into a kaleidoscope. |
+| [Delay](docs/manual.md#delay) | Frame delay up to 31 frames, with freeze. A video signal on the time input gives slit-scan. |
+| [Palette](docs/manual.md#palette) | Gradient colourizer: one signal through four colour stops, with shift and hard or smooth steps. |
+| [Switcher](docs/manual.md#switcher) | Four RGB scenes, stepped by a clock or CV, with crossfade. |
+| [Vector](docs/manual.md#vector) | Draws two audio, CV or video signals against each other (Lissajous figures). |
+| [Pattern](docs/manual.md#pattern) | Test patterns: colour bars, grey steps, grid, checkerboard, ramps. |
+| [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
+| [Scanner](docs/manual.md#scanner) | Reads the picture along a line or circle and plays it as a pitched audio wave. |
 
 ## Getting the picture out
 
@@ -88,8 +98,8 @@ All on the Output module:
 
 - **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. OBS can capture it as a window.
 - **FULLSCREEN** fills the display chosen in the right-click menu. Press F or Esc in the output window to toggle.
-- **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout (experimental): OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon, which is only present in builds you make yourself on an Intel Mac (see Building).
-- **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder.
+- **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout: OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon: OBS with a Syphon source, VDMX, Resolume and MadMapper can receive it.
+- **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder. Turn on **Frame-exact** in the right-click menu to record every frame in order, even when the patch is too heavy to run in real time.
 
 ## Building
 
@@ -99,10 +109,10 @@ Needs the Rack 2 SDK.
 make RACK_DIR=/path/to/Rack-SDK install
 ```
 
-Syphon output is optional and only for local Intel-Mac builds: run `./get-syphon.sh` once, then build. Mac builds without it (including VCV Library builds) leave the SHARE button inactive. Spout for Windows is always built in; its source is in `third_party/spout` under its own BSD 2-Clause license.
+Spout (Windows) and Syphon (macOS) are built into the plugin from the source in `third_party/spout` and `third_party/syphon`, each under its own BSD 2-Clause license. Nothing extra needs downloading.
 
 ## License
 
 GPL-3.0-or-later. See LICENSE.txt.
 
-The optional Syphon framework fetched by `get-syphon.sh` is the Syphon SDK 5 from https://github.com/Syphon/Syphon-Framework, under its own BSD-style license (see the framework's headers).
+The Spout and Syphon sources in `third_party/` keep their own BSD 2-Clause licenses; see the license file in each folder.

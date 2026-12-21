@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.3.0
+
+Saved patches from earlier versions open unchanged, with one visible difference: pictures are computed at higher precision, so Feedback and Store trails are smoother (choose 8-bit in Output's menu for the old look).
+
+New modules:
+
+- Warp: moves any picture under the control of two signals.
+- Mirror: mirrors and kaleidoscope for any picture.
+- Delay: frame delay up to 31 frames, freeze, and slit-scan.
+- Palette: gradient colourizer with four colour stops.
+- Switcher: four RGB scenes stepped by a clock or CV, with crossfade.
+- Vector: draws two signals against each other.
+- Pattern: test patterns.
+- Titles: text as a key signal.
+- Scanner: reads the picture along a path and plays it as audio.
+
+Improvements:
+
+- One-cable colour: with only R patched between two colour modules, G and B follow. On for newly added modules, off in older patches; a switch is in each module's right-click menu.
+- Output: SHARE now works in every Mac build, Intel and Apple Silicon, including the VCV Library ones. Syphon is built into the plugin.
+- Output: 16-bit picture precision (default), with 8-bit as an option.
+- Output: frame-exact recording option, which records every frame in order however heavy the patch.
+- Output: Logic detail option (96, 192 or 384 steps) for Counter, Shift, Latch and clocked Dual VCOs.
+- Soften, Edges and Bent: new V / H switch to work down columns as well as along lines.
+
 ## 2.2.0
 
 Saved patches from earlier versions open unchanged.

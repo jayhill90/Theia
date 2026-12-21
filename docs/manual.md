@@ -1,18 +1,18 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with eighteen patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-one patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
 - [Modules](#modules)
   - System: [Sync](#sync), [Output](#output)
-  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Color](#color)
-  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Keyer](#keyer)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Vector](#vector), [Pattern](#pattern), [Titles](#titles), [Color](#color)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Switcher](#switcher), [Keyer](#keyer)
   - Shaping: [Scale](#scale), [Nonlinear](#nonlinear), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
-  - Colour: [Proc Amp](#proc-amp), [Component](#component)
-  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
+  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component)
+  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Warp](#warp), [Mirror](#mirror), [Delay](#delay), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
-  - Audio to video: [Spectrum](#spectrum)
+  - Sound and picture: [Scanner](#scanner), [Spectrum](#spectrum)
 - [Patches](#patches)
 - [Making a patch follow your music](#making-a-patch-follow-your-music)
 - [If something looks wrong](#if-something-looks-wrong)
@@ -34,6 +34,8 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 **Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
 
 **Loops.** A cable loop between video modules is cut and reads as black. For feedback use Feedback or Store, which hand back the previous frame.
+
+**One-cable colour.** Modules that carry a colour picture have R, G and B jacks. When only the R input of such a module is patched, from the R output of another colour module, G and B follow automatically, so one cable carries the whole picture. It is on for modules you add from now on and off in patches saved before version 2.3, so old patches look the same. Switch it per module from the right-click menu. Patch G or B yourself and the module goes back to using exactly what is patched.
 
 ## Your first patch
 
@@ -78,8 +80,12 @@ Controls
 - **WINDOW**: opens a separate output window you can drag to any display.
 - **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
 - **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
-- **SHARE**: sends the picture to other apps on the same computer: Spout on Windows (experimental), Syphon on Mac (only in builds you make yourself on an Intel Mac). The sender is called Theia.
-- **Right-click menu**: fullscreen display, VSync, codec (H.264 or ProRes), recordings folder, ffmpeg location.
+- **SHARE**: sends the picture to other apps on the same computer, using Spout on Windows and Syphon on Mac. The sender is called Theia.
+- **Right-click menu**: fullscreen display, VSync, codec (H.264 or ProRes), recordings folder, ffmpeg location, and the four options below.
+- **Precision**: 16-bit (the default) keeps Feedback and Store trails smooth and lets them fade fully to black; 8-bit is the older behaviour and uses less graphics memory.
+- **Logic detail**: 96, 192 or 384 steps per line for Counter, Shift, Latch and clocked Dual VCOs. More steps look finer and cost more GPU time.
+- **Frame-exact recording**: while recording, Output drives Rack itself, one video frame at a time, so no frame is ever dropped or repeated. A heavy patch records slower than real time and plays back at the right speed. Rack's audio output is silent while it records; audio patched into AUD L and AUD R is still written to the file.
+- **One-cable colour**: see How Theia works.
 
 Inputs
 - **R, G, B**: red, green and blue. With only R patched the picture is monochrome.
@@ -326,6 +332,73 @@ Tips
 
 <br clear="right">
 
+#### Vector
+
+<img src="modules/Vector.png" alt="Vector panel" height="380" align="right">
+
+Draws two signals against each other, one across and one up, like an oscilloscope in X-Y mode. Two sine waves give Lissajous figures.
+
+Controls
+- **SIZE**, **THK** (line thickness).
+- **+/-5 / 0-5**: whether the signals swing around zero (audio, LFOs) or run from 0 to 5 V (video, envelopes).
+
+Inputs
+- **X, Y**: audio, CV or video.
+- A CV jack under SIZE.
+
+Outputs
+- **OUT**: the figure.
+
+Tips
+- Two audio oscillators a fifth apart, synced to Sync's FRAME output, draw a steady knot.
+- It shows one video frame of the signals in 96 points, so very high notes turn into scribble.
+
+<br clear="right">
+
+#### Pattern
+
+<img src="modules/Pattern.png" alt="Pattern panel" height="380" align="right">
+
+Test patterns for setting up displays and checking a signal path.
+
+Controls
+- **PATTERN**: colour bars, grey steps, grid with circle and centre cross, checkerboard, ramps.
+- **SIZE**: size of the grid and checkerboard squares.
+
+Inputs
+- **CV**: size.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- The circle in the grid is round only when the display shows the picture at the right shape.
+- Colour bars and the checkerboard are good sources to try Warp, Mirror and Delay on.
+
+<br clear="right">
+
+#### Titles
+
+<img src="modules/Titles.png" alt="Titles panel" height="380" align="right">
+
+Puts text on screen as a key signal: white letters on black.
+
+Controls
+- **X, Y, SIZE**.
+- **Right-click menu**: type the text (use | to start a new line) and choose the font: sans, bold or mono. The readout shows the text.
+
+Inputs
+- A CV jack for X, Y and SIZE.
+
+Outputs
+- **TEXT**, **INV**.
+
+Tips
+- Send TEXT to Fader's CV input or Keyer's EXT KEY to cut the letters out of one picture and fill them with another.
+- Titles are drawn by Rack's interface, so the module's panel must be on screen at least once for the text to appear.
+
+<br clear="right">
+
 #### Color
 
 <img src="modules/Color.png" alt="Color panel" height="380" align="right">
@@ -479,6 +552,31 @@ Outputs
 
 Tips
 - MAX overlays shapes; MIN keeps only where they overlap.
+
+<br clear="right">
+
+#### Switcher
+
+<img src="modules/Switcher.png" alt="Switcher panel" height="380" align="right">
+
+Holds up to four complete colour pictures (scenes) and shows one at a time, cutting or crossfading between them on a clock or CV.
+
+Controls
+- **SCENE**: which scene shows.
+- **LENGTH**: how many scenes the clock cycles through, 2 to 4.
+- **FADE**: crossfade time, from a hard cut up to 4 seconds.
+
+Inputs
+- **R, G, B** for scenes 1 to 4. A scene with only R patched is monochrome.
+- **CLOCK**: each pulse moves to the next scene. CV only.
+- **RESET**: back to the scene set by the knob.
+- **SEL CV**: picks a scene directly; 5 V spans all four.
+
+Outputs
+- **R, G, B**. The lights show which scene is on screen.
+
+Tips
+- Clock it from your sequencer to cut pictures on the beat.
 
 <br clear="right">
 
@@ -694,6 +792,31 @@ Outputs
 
 <br clear="right">
 
+#### Palette
+
+<img src="modules/Palette.png" alt="Palette panel" height="380" align="right">
+
+Colours one grey signal through four colours of your choosing. Black to white runs from colour 1 through 2, 3 and 4 and back round to 1.
+
+Controls
+- **HUE 1 to 4** (top row) and **LVL 1 to 4** (second row): the hue and brightness of each colour.
+- **SAT**: saturation of all four.
+- **SHIFT**: slides the signal through the colours, wrapping around.
+- **SMOOTH**: on blends from one colour to the next; off gives four flat bands.
+
+Inputs
+- **IN**: the signal to colour.
+- **CV**: shift.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- A slow LFO into the shift CV cycles the colours.
+- Set a LVL to zero for a black band between colours.
+
+<br clear="right">
+
 #### Component
 
 <img src="modules/Component.png" alt="Component panel" height="380" align="right">
@@ -717,11 +840,12 @@ Tips
 
 <img src="modules/Soften.png" alt="Soften panel" height="380" align="right">
 
-Blurs or sharpens horizontally. Three channels share the controls.
+Blurs or sharpens along one direction. Three channels share the controls.
 
 Controls
 - **SHARP / SOFT**: left of centre sharpens edges, right blurs.
 - **WIDTH**: how wide the effect reaches.
+- **V / H**: H works along each line (the original behaviour), V down each column.
 
 Inputs
 - A **CV** under each knob; **IN** x3.
@@ -735,10 +859,11 @@ Outputs
 
 <img src="modules/Edges.png" alt="Edges panel" height="380" align="right">
 
-Keeps only where the picture changes from left to right. Three channels.
+Keeps only where the picture changes. Three channels.
 
 Controls
 - **WIDTH, GAIN**
+- **V / H**: H compares along each line and finds vertical edges; V compares down each column and finds horizontal edges.
 - **EDGE / HPF**: EDGE gives bright outlines on black; HPF gives a relief effect around mid grey.
 
 Inputs
@@ -757,12 +882,87 @@ An enhancer pushed until it misbehaves: echoes, ringing and wrap-around at edges
 
 Controls
 - **DRIVE, DELAY, RING**.
+- **V / H**: H works along each line, V down each column.
 
 Inputs
 - A **CV** under each knob; **IN** x3.
 
 Outputs
 - **OUT** x3.
+
+<br clear="right">
+
+#### Warp
+
+<img src="modules/Warp.png" alt="Warp panel" height="380" align="right">
+
+Moves a whole picture, not just ramps. Two control signals push the picture sideways and up or down, a different amount at every point: ripples, scan-line displacement, melting.
+
+Controls
+- **X AMT, Y AMT**: how far the X WARP and Y WARP signals push the picture. At full amount, white moves it one whole screen.
+- **X POS, Y POS**: a steady shift.
+- **WRAP**: on, the picture wraps around at the edges; off, it is black outside.
+
+Inputs
+- **X WARP, Y WARP**: the control signals, video or CV.
+- A CV jack under X AMT and Y AMT.
+- **R IN, G IN, B IN**: the picture. With only R IN patched, all three outputs carry it.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- A VCO in its V range into X WARP makes the picture wave like a flag. Noise into either makes it shatter.
+- Patch an audio envelope into the X AMT CV jack so the ripple grows with the music.
+- Each output re-draws everything patched into its input once more, so a long chain of Warp, Mirror, Soften and Edges modules gets expensive.
+
+<br clear="right">
+
+#### Mirror
+
+<img src="modules/Mirror.png" alt="Mirror panel" height="380" align="right">
+
+Mirrors any picture, or folds it into a kaleidoscope.
+
+Controls
+- **MODE**: left half mirrored to the right, top half mirrored to the bottom, top-left quarter mirrored four ways, or kaleidoscope.
+- **SEGS**: kaleidoscope segments, 2 to 16.
+- **SPIN**: turns the slice of picture that the kaleidoscope repeats.
+
+Inputs
+- A CV jack under SEGS and SPIN.
+- **R IN, G IN, B IN**: with only R IN patched, all three outputs carry it.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Quad or a Dual VCO in SECONDS into SPIN keeps a kaleidoscope turning.
+
+<br clear="right">
+
+#### Delay
+
+<img src="modules/Delay.png" alt="Delay panel" height="380" align="right">
+
+Shows the picture from a moment ago: up to 31 frames back, about half a second. With a video signal setting the delay, every point of the screen shows a different moment (slit-scan).
+
+Controls
+- **TIME**: the delay, 0 to 31 frames.
+- **AMT**: amount for the TIME IN signal.
+- **FREEZE**: stops storing new frames. The last half second stays in memory and TIME scrubs through it.
+
+Inputs
+- **TIME IN**: CV, or a video signal. With a vertical ramp here, the top of the screen is live and the bottom is half a second behind, so anything that moves is stretched and bent.
+- **FRZ CV**: a gate that freezes.
+- **R IN, G IN, B IN**: with only R IN patched the result is monochrome.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Mix the delayed picture back with the live one through Combine or Fader for echoes.
+- The stored frames are kept at half size, so the delayed picture is a little softer than the live one.
 
 <br clear="right">
 
@@ -928,11 +1128,38 @@ Outputs
 - **Q** x3, **NOT** x3.
 
 Tips
-- Counter, Shift and Latch work on a 96-step grid and use much more GPU time than other modules.
+- Counter, Shift and Latch work on a grid of 96 steps (more with Logic detail in Output's menu) and use much more GPU time than other modules.
 
 <br clear="right">
 
-### Audio to video
+### Sound and picture
+
+#### Scanner
+
+<img src="modules/Scanner.png" alt="Scanner panel" height="380" align="right">
+
+Turns picture into sound. It reads the brightness along a line or a circle in the picture and plays that as one cycle of an audio wave, at a pitch you set.
+
+Controls
+- **X, Y, SIZE, ANGLE**: where the path is and how big.
+- **CIRCLE / LINE**: the shape of the path.
+- **PITCH**.
+
+Inputs
+- **IN**: the picture signal to read.
+- A CV jack under X and Y.
+- **V/OCT**.
+
+Outputs
+- **AUDIO**: an ordinary audio signal for Rack's audio modules.
+- **PATH**: the path as a thin line, to mix into the picture so you can see what is being read.
+
+Tips
+- Move the path over a busy picture with two LFOs and the tone shifts with what it crosses.
+- The wave has 64 points and is refreshed once per video frame, so the sound is deliberately rough.
+- It needs an Output module in the patch, like everything else.
+
+<br clear="right">
 
 #### Spectrum
 
@@ -1214,6 +1441,49 @@ Things to try
 - Swap MIRROR for DARKS or LIGHTS to see the two halves of the pyramid.
 - Use SQUARE in place of LOG, or flip the NEG switches.
 - Replace one triangle with a VCO.
+
+### One cable
+
+![One cable output](patches/19-one-cable-out.jpg)
+
+![One cable patch](patches/19-one-cable-rack.png)
+
+Patch file: [`19-one-cable.vcv`](patches/19-one-cable.vcv)
+
+Colour bars from Pattern go through Warp and Mirror to Output, with a single cable between each pair of modules. A VCO in its V range ripples the bars in Warp; Mirror folds the result into a six-way kaleidoscope.
+
+Things to try
+- Turn X AMT on Warp, or patch a second signal into Y WARP.
+- Step Mirror's MODE through the plain mirrors.
+- Right-click Output and switch One-cable colour off: the picture goes monochrome, because only R is patched.
+
+### Slit-scan
+
+![Slit-scan output](patches/20-slit-scan-out.jpg)
+
+![Slit-scan patch](patches/20-slit-scan-rack.png)
+
+Patch file: [`20-slit-scan.vcv`](patches/20-slit-scan.vcv)
+
+Delay with a different delay at every height. A circle crosses the screen; a vertical ramp into TIME IN makes the bottom of the picture lag the top, so the circle leans and stretches as it moves (red). The live circle is on blue.
+
+Things to try
+- Swap the vertical ramp for a horizontal one, or for Polar's RADIUS.
+- Flip FREEZE and turn TIME to scrub through the stored half second.
+
+### Palette figure
+
+![Palette figure output](patches/21-palette-figure-out.jpg)
+
+![Palette figure patch](patches/21-palette-figure-rack.png)
+
+Patch file: [`21-palette-figure.vcv`](patches/21-palette-figure.vcv)
+
+Two VCOs draw a Lissajous figure in Vector. Polar's radius goes through Palette for a coloured background, and Sum subtracts the figure from each colour so the knot shows as a dark line.
+
+Things to try
+- Change either VCO's FREQ for a different knot.
+- Turn SHIFT on Palette, or switch SMOOTH off.
 
 ## Making a patch follow your music
 

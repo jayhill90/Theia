@@ -34,6 +34,12 @@ struct TheiaOutput : TheiaModule {
 	bool vsync = false;
 	std::string ffmpegPath;
 	std::string recordDir;
+	/** 0 = 8 bits per colour, 1 = 16-bit float for the picture and picture memories (smoother feedback). */
+	int precision = 1;
+	/** 0, 1, 2 = 96, 192, 384 steps per line for Counter, Shift, Latch and clocked oscillators. */
+	int logicDetail = 0;
+	/** Record every frame in order, driving the engine one video frame at a time. */
+	bool exactRec = false;
 
 	TheiaOutput() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -53,6 +59,8 @@ struct TheiaOutput : TheiaModule {
 		configBypass(R_INPUT, R_OUTPUT);
 		configBypass(G_INPUT, G_OUTPUT);
 		configBypass(B_INPUT, B_OUTPUT);
+		rgbIn(R_INPUT, G_INPUT, B_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -114,6 +122,9 @@ struct TheiaOutput : TheiaModule {
 		json_object_set_new(rootJ, "vsync", json_boolean(vsync));
 		json_object_set_new(rootJ, "ffmpegPath", json_string(ffmpegPath.c_str()));
 		json_object_set_new(rootJ, "recordDir", json_string(recordDir.c_str()));
+		json_object_set_new(rootJ, "precision", json_integer(precision));
+		json_object_set_new(rootJ, "logicDetail", json_integer(logicDetail));
+		json_object_set_new(rootJ, "exactRec", json_boolean(exactRec));
 		return rootJ;
 	}
 
@@ -129,6 +140,12 @@ struct TheiaOutput : TheiaModule {
 			ffmpegPath = json_string_value(j);
 		if ((j = json_object_get(rootJ, "recordDir")))
 			recordDir = json_string_value(j);
+		if ((j = json_object_get(rootJ, "precision")))
+			precision = clamp((int) json_integer_value(j), 0, 1);
+		if ((j = json_object_get(rootJ, "logicDetail")))
+			logicDetail = clamp((int) json_integer_value(j), 0, 2);
+		if ((j = json_object_get(rootJ, "exactRec")))
+			exactRec = json_boolean_value(j);
 	}
 };
 
@@ -258,6 +275,11 @@ struct BufferTarget {
 	GLuint tex[2] = {0, 0};
 	int cur = 0, w = 0, h = 0;
 	bool live = false;
+	bool hi = false;
+	/** Frame history (see TheiaModule::historyFrames): tex[0] is one tile, `atlas` the sheet of past frames. */
+	int hist = 0;
+	GLuint atlas = 0;
+	int tw = 0, th = 0, idx = 0;
 	Pass pass;
 };
 
@@ -269,6 +291,9 @@ struct Renderer {
 	Graph graph;
 	uint64_t sig = 0;
 	bool compiled = false;
+	/** Float render targets in use / known to work on this graphics driver. */
+	bool hi = false, floatOk = true;
+	int builtDetail = -1;
 	bool shaderError = false;
 	Pass mainPass, probePass;
 	std::map<int64_t, BufferTarget> buffers;
@@ -287,14 +312,19 @@ struct Renderer {
 	int advance = 0;
 	std::vector<float> cvData;
 
-	static void makeTexture(GLuint& t, int tw, int th, GLint wrap) {
+	int scanSteps() const {
+		return 96 << clamp(module ? module->logicDetail : 0, 0, 2);
+	}
+
+	static void makeTexture(GLuint& t, int tw, int th, GLint wrap, bool hiPrec = false) {
 		glGenTextures(1, &t);
 		glBindTexture(GL_TEXTURE_2D, t);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tw, th, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		// 0x881A = GL_RGBA16F
+		glTexImage2D(GL_TEXTURE_2D, 0, hiPrec ? 0x881A : GL_RGBA8, tw, th, 0, GL_RGBA, hiPrec ? GL_FLOAT : GL_UNSIGNED_BYTE, NULL);
 	}
 
 	void clearTexture(GLuint t) {
@@ -307,11 +337,23 @@ struct Renderer {
 	void ensureTargets(int nw, int nh) {
 		if (!fbo)
 			glGenFramebuffers(1, &fbo);
-		if (tex[0])
-			glDeleteTextures(2, tex);
-		for (int i = 0; i < 2; i++) {
-			makeTexture(tex[i], nw, nh, GL_CLAMP_TO_EDGE);
-			clearTexture(tex[i]);
+		hi = module && module->precision == 1 && floatOk;
+		for (int attempt = 0; attempt < 2; attempt++) {
+			if (tex[0])
+				glDeleteTextures(2, tex);
+			bool ok = true;
+			for (int i = 0; i < 2; i++) {
+				makeTexture(tex[i], nw, nh, GL_CLAMP_TO_EDGE, hi);
+				clearTexture(tex[i]);
+				if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+					ok = false;
+			}
+			if (ok || !hi)
+				break;
+			// this driver cannot render to float textures: stay with 8 bits
+			WARN("Theia: 16-bit picture not available on this graphics driver, using 8-bit");
+			floatOk = false;
+			hi = false;
 		}
 		if (!cvTex) {
 			glGenTextures(1, &cvTex);
@@ -331,16 +373,35 @@ struct Renderer {
 
 	/** (Re)create a module's picture memory at the current size. */
 	void ensureBuffer(BufferTarget& t) {
-		if (t.tex[0] && t.w == w && t.h == h)
+		if (t.tex[0] && t.w == w && t.h == h && t.hi == hi)
 			return;
 		if (t.tex[0])
 			glDeleteTextures(2, t.tex);
-		for (int i = 0; i < 2; i++) {
-			makeTexture(t.tex[i], w, h, GL_REPEAT);
-			clearTexture(t.tex[i]);
+		t.tex[0] = t.tex[1] = 0;
+		if (t.atlas)
+			glDeleteTextures(1, &t.atlas);
+		t.atlas = 0;
+		if (t.hist > 0) {
+			// half-size tiles, kept small enough that the sheet fits any graphics card
+			t.tw = std::max(std::min(w / 2, 4096 / HIST_COLS), 1);
+			t.th = std::max(std::min(h / 2, 4096 / HIST_ROWS), 1);
+			makeTexture(t.tex[0], t.tw, t.th, GL_CLAMP_TO_EDGE);
+			clearTexture(t.tex[0]);
+			makeTexture(t.atlas, t.tw * HIST_COLS, t.th * HIST_ROWS, GL_CLAMP_TO_EDGE);
+			clearTexture(t.atlas);
+			t.idx = 0;
+			t.module->historyTex = t.atlas;
+			t.module->historyLatest = 0.f;
+		}
+		else {
+			for (int i = 0; i < 2; i++) {
+				makeTexture(t.tex[i], w, h, GL_REPEAT, hi);
+				clearTexture(t.tex[i]);
+			}
 		}
 		t.w = w;
 		t.h = h;
+		t.hi = hi;
 		t.cur = 0;
 		t.module->bufferTex = t.tex[0];
 	}
@@ -358,6 +419,8 @@ struct Renderer {
 
 		Builder b;
 		b.graph = &graph;
+		b.scanSteps = scanSteps();
+		builtDetail = module->logicDetail;
 		std::string r = "0.0", g = "0.0", bl = "0.0";
 		if (!module->isBypassed()) {
 			r = module->channel(b, 0);
@@ -375,6 +438,7 @@ struct Renderer {
 		{
 			Builder pb;
 			pb.graph = &graph;
+			pb.scanSteps = scanSteps();
 			pb.cvSlots = cvSlots; // keep CV texture rows identical between shaders
 			std::vector<ProbeTarget> targets;
 			std::vector<std::string> exprs;
@@ -408,15 +472,22 @@ struct Renderer {
 			again = false;
 			std::vector<TheiaModule*> list(used.begin(), used.end());
 			for (TheiaModule* m : list) {
-				if (!m->hasBuffer() || done.count(m))
+				int hist = clamp(m->historyFrames(), 0, HIST_COLS * HIST_ROWS);
+				if ((!m->hasBuffer() && hist <= 0) || done.count(m))
 					continue;
 				done.insert(m);
 				Builder bb;
 				bb.graph = &graph;
+				bb.scanSteps = scanSteps();
 				bb.cvSlots = cvSlots;
 				std::string rgb = m->emitBuffer(bb);
 				BufferTarget& t = buffers[m->id];
 				t.module = m;
+				if (t.hist != hist) {
+					// changed kind: force the textures to be made again
+					t.hist = hist;
+					t.w = 0;
+				}
 				if (t.pass.build(bb.bufferFragment(rgb), bb, "buffer")) {
 					t.live = true;
 					ensureBuffer(t);
@@ -432,6 +503,8 @@ struct Renderer {
 			if (!it->second.live) {
 				if (it->second.tex[0])
 					glDeleteTextures(2, it->second.tex);
+				if (it->second.atlas)
+					glDeleteTextures(1, &it->second.atlas);
 				it = buffers.erase(it);
 			}
 			else {
@@ -539,14 +612,15 @@ struct Renderer {
 		const VideoFormat& fmt = formats()[fi];
 		GLStateGuard guard;
 		bool dirty = false;
-		if (fmt.w != w || fmt.h != h || !fbo) {
+		bool wantHi = module->precision == 1 && floatOk;
+		if (fmt.w != w || fmt.h != h || !fbo || wantHi != hi) {
 			ensureTargets(fmt.w, fmt.h);
 			for (auto& kv : buffers)
 				ensureBuffer(kv.second);
 			dirty = true;
 		}
 		fps = fmt.fps;
-		if (!compiled || graph.signature != sig) {
+		if (!compiled || graph.signature != sig || module->logicDetail != builtDetail) {
 			compile();
 			sig = graph.signature;
 			compiled = true;
@@ -600,6 +674,22 @@ struct Renderer {
 				BufferTarget& t = kv.second;
 				if (!t.live || !t.pass.prog || !t.tex[0])
 					continue;
+				if (t.hist > 0) {
+					// Frame history: draw this frame's input at tile size, then copy it into the next tile of the sheet.
+					if (t.module->historyFreeze || !t.atlas)
+						continue;
+					glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+					glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex[0], 0);
+					glViewport(0, 0, t.tw, t.th);
+					bindPass(t.pass, tex[cur]);
+					drawQuad(1.f, 1.f);
+					t.idx = (t.idx + 1) % t.hist;
+					glActiveTexture(GL_TEXTURE0);
+					glBindTexture(GL_TEXTURE_2D, t.atlas);
+					glCopyTexSubImage2D(GL_TEXTURE_2D, 0, (t.idx % HIST_COLS) * t.tw, (t.idx / HIST_COLS) * t.th, 0, 0, t.tw, t.th);
+					t.module->historyLatest = (float) t.idx;
+					continue;
+				}
 				int bn = t.cur ^ 1;
 				glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex[bn], 0);
@@ -610,7 +700,7 @@ struct Renderer {
 			}
 			// Swap them all only after every pass has run, so they all saw the same previous state.
 			for (auto& kv : buffers) {
-				if (kv.second.live && kv.second.tex[0])
+				if (kv.second.live && kv.second.tex[0] && kv.second.hist <= 0)
 					kv.second.module->bufferTex = kv.second.tex[kv.second.cur];
 			}
 		}
@@ -636,6 +726,8 @@ struct Renderer {
 		probePass.destroy();
 		for (auto& kv : buffers) {
 			kv.second.pass.destroy();
+			if (kv.second.atlas)
+				glDeleteTextures(1, &kv.second.atlas);
 			if (kv.second.tex[0])
 				glDeleteTextures(2, kv.second.tex);
 		}
@@ -787,8 +879,46 @@ struct TheiaDisplay : widget::Widget {
 	GLuint imgTex[2] = {0, 0};
 	void* syphon = NULL;
 	std::string note;
+	// frame-exact recording: this module drives the engine, one video frame per screen frame
+	bool exactActive = false;
+	int64_t exactPrevPrimary = -1;
+	int64_t exactK = 0;
+
+	void exactBegin() {
+		engine::Engine* eng = APP->engine;
+		engine::Module* prev = eng->getMasterModule();
+		exactPrevPrimary = prev ? prev->id : -1;
+		eng->setMasterModule(module);
+		exactK = (int64_t) std::floor((double) eng->getFrame() / eng->getSampleRate() * r.fps);
+		exactActive = true;
+	}
+
+	void exactEnd() {
+		if (!exactActive)
+			return;
+		exactActive = false;
+		engine::Engine* eng = APP->engine;
+		if (eng->getMasterModule() == module)
+			eng->setMasterModule(exactPrevPrimary >= 0 ? eng->getModule(exactPrevPrimary) : NULL);
+	}
+
+	/** Advance the engine by exactly one video frame. */
+	void exactStep() {
+		engine::Engine* eng = APP->engine;
+		if (eng->getMasterModule() != module) {
+			// something else took the engine back (an audio module was added, say): fall back to real time
+			exactActive = false;
+			return;
+		}
+		exactK++;
+		int64_t need = (int64_t) std::ceil((double) exactK * eng->getSampleRate() / r.fps);
+		int64_t n = need - eng->getFrame();
+		if (n > 0)
+			eng->stepBlock((int) std::min(n, (int64_t) 16384));
+	}
 
 	~TheiaDisplay() {
+		exactEnd();
 		rec.stop();
 		ow.close();
 #if defined THEIA_SHARE
@@ -812,7 +942,7 @@ struct TheiaDisplay : widget::Widget {
 		int st = rec.state.load();
 		if (recActive || st == Recorder::RECORDING) {
 			int secs = (int)(rec.framesWritten.load() / std::max(r.fps, 1.0));
-			std::string s = string::f("REC %02d:%02d", secs / 60, secs % 60);
+			std::string s = string::f(exactActive ? "REC exact %02d:%02d" : "REC %02d:%02d", secs / 60, secs % 60);
 			int d = rec.dropped.load();
 			if (d > 0)
 				s += string::f("  (%d held)", d);
@@ -833,6 +963,8 @@ struct TheiaDisplay : widget::Widget {
 		if (!module)
 			return;
 		r.module = module;
+		if (exactActive)
+			exactStep();
 		bool newFrame = r.step();
 
 		// --- output window
@@ -900,12 +1032,15 @@ struct TheiaDisplay : widget::Widget {
 				recW = r.w;
 				recH = r.h;
 				note = "";
+				if (module->exactRec)
+					exactBegin();
 			}
 			else {
 				module->params[TheiaOutput::REC_PARAM].setValue(0.f);
 			}
 		}
 		else if (recActive && (!wantRec || rec.failed.load() || r.w != recW || r.h != recH)) {
+			exactEnd();
 			rec.stop();
 			recActive = false;
 			module->params[TheiaOutput::REC_PARAM].setValue(0.f);
@@ -1009,6 +1144,15 @@ struct OutputWidget : TheiaWidget {
 		TheiaOutput* m = dynamic_cast<TheiaOutput*>(module);
 		if (!m)
 			return;
+		TheiaWidget::appendContextMenu(menu);
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuLabel("Picture"));
+		menu->addChild(createIndexSubmenuItem("Precision", {"8-bit", "16-bit (smoother feedback and trails)"},
+			[m]() { return (size_t) clamp(m->precision, 0, 1); },
+			[m](size_t i) { m->precision = (int) i; }));
+		menu->addChild(createIndexSubmenuItem("Logic detail", {"96 steps", "192 steps (more GPU)", "384 steps (much more GPU)"},
+			[m]() { return (size_t) clamp(m->logicDetail, 0, 2); },
+			[m](size_t i) { m->logicDetail = (int) i; }));
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuLabel("Output window"));
 		{
@@ -1028,6 +1172,7 @@ struct OutputWidget : TheiaWidget {
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuLabel("Recording"));
+		menu->addChild(createBoolPtrMenuItem("Frame-exact (no dropped frames; may run slow, no sound while recording)", "", &m->exactRec));
 		menu->addChild(createIndexSubmenuItem("Codec", {"H.264 (.mp4)", "ProRes 422 HQ (.mov)"},
 			[m]() { return (size_t) m->codec; },
 			[m](size_t i) { m->codec = (int) i; }));

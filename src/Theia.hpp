@@ -27,6 +27,7 @@ Signal level convention: 0..1 is black..white. Rack voltages map 5 V -> 1.0.
 
 namespace theia {
 
+static const int HIST_COLS = 4, HIST_ROWS = 8;
 static const int CV_ROWS = 64;      // max CV inputs per patch
 static const int CV_COLS = 512;     // vertical resolution of CV signals
 static const int TAP_SIZE = 8192;   // audio history per tapped input (power of 2)
@@ -77,6 +78,34 @@ struct TheiaModule : engine::Module {
 	std::atomic<float> probeFps{60.f};
 	/** Per output, PROBE_N samples of the signal along the frame diagonal, written by the renderer. */
 	std::unique_ptr<float[]> probe;
+
+	/** Colour groups, as flat triples of port ids (R, G, B). With `oneCable` on, a group of inputs that has
+	only its R patched, from the R of an output group, takes G and B from the same module (see Graph::scan). */
+	std::vector<int> rgbIns, rgbOuts;
+	void rgbIn(int r, int g, int b) {
+		rgbIns.push_back(r);
+		rgbIns.push_back(g);
+		rgbIns.push_back(b);
+	}
+	void rgbOut(int r, int g, int b) {
+		rgbOuts.push_back(r);
+		rgbOuts.push_back(g);
+		rgbOuts.push_back(b);
+	}
+	/** On for modules added new; off for modules loaded from patches saved before the option existed. */
+	bool oneCable = true;
+
+	json_t* toJson() override {
+		json_t* rootJ = engine::Module::toJson();
+		if (!rgbIns.empty())
+			json_object_set_new(rootJ, "theiaOneCable", json_boolean(oneCable));
+		return rootJ;
+	}
+	void fromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "theiaOneCable");
+		oneCable = j ? json_boolean_value(j) : false;
+		engine::Module::fromJson(rootJ);
+	}
 
 	/** Call at the end of the constructor, after config(). */
 	void initTaps() {
@@ -149,6 +178,16 @@ struct TheiaModule : engine::Module {
 		return "vec3(0.0)";
 	}
 	unsigned bufferTex = 0;
+
+	/** Modules that need the last few frames of their input return how many (at most HIST_COLS * HIST_ROWS).
+	The renderer draws emitBuffer() at reduced size every frame into one tile of `historyTex`, a
+	HIST_COLS x HIST_ROWS sheet, and reports which tile is newest in `historyLatest`. */
+	virtual int historyFrames() {
+		return 0;
+	}
+	unsigned historyTex = 0;
+	float historyLatest = 0.f;
+	bool historyFreeze = false;
 };
 
 struct Source {
@@ -207,6 +246,8 @@ struct Builder {
 	std::vector<CvSlot> cvSlots;
 	std::set<TheiaModule*> modules;
 	int counter = 0;
+	/** Samples per line or column for Counter, Shift, Latch and clocked oscillators. */
+	int scanSteps = 96;
 	/** Which picture Feedback reads: the rendering Output's previous frame ("uPrev") unless the signal
 	path runs through another Output's THRU jacks, in which case it is that Output's picture. */
 	std::vector<std::string> prevStack;

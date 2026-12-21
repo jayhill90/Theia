@@ -121,6 +121,35 @@ void Graph::scan() {
 		mix((uint64_t) c->outputModule->id);
 		mix((uint64_t) c->outputId);
 	}
+	// One-cable colour: a colour input group with only R patched, from the R of a colour output
+	// group, gets G and B from the same module, as if two more cables were there.
+	for (TheiaModule* t : theiaModules) {
+		if (!t->oneCable || t->rgbIns.empty())
+			continue;
+		mix(0x0ca61eULL ^ (uint64_t) t->id);
+		for (size_t g = 0; g + 2 < t->rgbIns.size(); g += 3) {
+			auto r = bySink.find(std::make_pair(t->id, t->rgbIns[g]));
+			if (r == bySink.end())
+				continue;
+			if (bySink.count(std::make_pair(t->id, t->rgbIns[g + 1])) || bySink.count(std::make_pair(t->id, t->rgbIns[g + 2])))
+				continue;
+			TheiaModule* src = dynamic_cast<TheiaModule*>(r->second.module);
+			if (!src)
+				continue;
+			int srcOut = r->second.outputId;
+			for (size_t k = 0; k + 2 < src->rgbOuts.size(); k += 3) {
+				if (src->rgbOuts[k] != srcOut)
+					continue;
+				for (int c = 1; c <= 2; c++) {
+					Source a;
+					a.module = src;
+					a.outputId = src->rgbOuts[k + c];
+					bySink[std::make_pair(t->id, t->rgbIns[g + c])] = a;
+				}
+				break;
+			}
+		}
+	}
 	signature = h;
 }
 

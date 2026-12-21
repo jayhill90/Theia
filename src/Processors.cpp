@@ -237,6 +237,7 @@ struct Matrix : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -338,6 +339,8 @@ struct Folds : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -380,6 +383,8 @@ struct Curves : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -493,6 +498,8 @@ struct Poster : TheiaModule {
 		}
 		for (int i = 0; i < 3; i++)
 			configBypass(IN_INPUT + i, OUT_OUTPUT + i);
+		rgbIn(IN_INPUT, IN_INPUT + 1, IN_INPUT + 2);
+		rgbOut(OUT_OUTPUT, OUT_OUTPUT + 1, OUT_OUTPUT + 2);
 		initTaps();
 	}
 
@@ -588,6 +595,8 @@ struct ProcAmp : TheiaModule {
 		configBypass(R_INPUT, R_OUTPUT);
 		configBypass(G_INPUT, G_OUTPUT);
 		configBypass(B_INPUT, B_OUTPUT);
+		rgbIn(R_INPUT, G_INPUT, B_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
@@ -649,6 +658,8 @@ struct Component : TheiaModule {
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
+		rgbIn(R_INPUT, G_INPUT, B_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
