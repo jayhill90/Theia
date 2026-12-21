@@ -7,11 +7,11 @@
   "author": "Jay Hill",
   "authorEmail": "jay@slabbedout.live",
   "authorUrl": "https://hrvstmusic.com",
-  "pluginUrl": "https://github.com/jayhill90/Theia",
-  "manualUrl": "https://github.com/jayhill90/Theia/blob/main/docs/manual.md",
-  "sourceUrl": "https://github.com/jayhill90/Theia",
+  "pluginUrl": "https://github.com/jayhill0-/Theia",
+  "manualUrl": "https://github.com/jayhill0-/Theia/blob/main/docs/manual.md",
+  "sourceUrl": "https://github.com/jayhill0-/Theia",
   "donateUrl": "",
-  "changelogUrl": "https://github.com/jayhill90/Theia/blob/main/CHANGELOG.md",
+  "changelogUrl": "https://github.com/jayhill0-/Theia/blob/main/CHANGELOG.md",
   "modules": [
     {
       "slug": "Sync",

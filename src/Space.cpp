@@ -1,5 +1,6 @@
 #include "Theia.hpp"
 #include "Widgets.hpp"
+#include <osdialog.h>
 
 using namespace theia;
 
@@ -677,7 +678,12 @@ struct Titles : TheiaModule {
 
 	// UI thread
 	std::string text = "THEIA";
+	/** One of the three fonts that come with Rack... */
 	int font = 0;
+	/** ...or, when not empty, a font file on this computer. */
+	std::string fontPath;
+	/** The chosen font file is missing or could not be read, so a built-in font is showing. */
+	bool fontMissing = false;
 	bool dirty = true;
 	unsigned tex = 0;
 
@@ -710,6 +716,7 @@ struct Titles : TheiaModule {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "text", json_string(text.c_str()));
 		json_object_set_new(rootJ, "font", json_integer(font));
+		json_object_set_new(rootJ, "fontPath", json_string(fontPath.c_str()));
 		return rootJ;
 	}
 
@@ -719,9 +726,64 @@ struct Titles : TheiaModule {
 			text = json_string_value(j);
 		if ((j = json_object_get(rootJ, "font")))
 			font = clamp((int) json_integer_value(j), 0, 2);
+		if ((j = json_object_get(rootJ, "fontPath")))
+			fontPath = json_string_value(j);
 		dirty = true;
 	}
 };
+
+/** Font files installed on this computer, as (name, path), sorted by name. Scanned once, the first time it is asked for. */
+static const std::vector<std::pair<std::string, std::string>>& systemFonts() {
+	static std::vector<std::pair<std::string, std::string>> fonts;
+	static bool scanned = false;
+	if (scanned)
+		return fonts;
+	scanned = true;
+	std::vector<std::string> dirs;
+#if defined ARCH_MAC
+	dirs.push_back("/System/Library/Fonts");
+	dirs.push_back("/Library/Fonts");
+	if (const char* home = std::getenv("HOME"))
+		dirs.push_back(std::string(home) + "/Library/Fonts");
+#elif defined ARCH_WIN
+	if (const char* win = std::getenv("WINDIR"))
+		dirs.push_back(std::string(win) + "\\Fonts");
+	if (const char* local = std::getenv("LOCALAPPDATA"))
+		dirs.push_back(std::string(local) + "\\Microsoft\\Windows\\Fonts");
+#else
+	dirs.push_back("/usr/share/fonts");
+	dirs.push_back("/usr/local/share/fonts");
+	if (const char* home = std::getenv("HOME")) {
+		dirs.push_back(std::string(home) + "/.fonts");
+		dirs.push_back(std::string(home) + "/.local/share/fonts");
+	}
+#endif
+	std::set<std::string> seen;
+	for (const std::string& dir : dirs) {
+		if (!system::isDirectory(dir))
+			continue;
+		std::vector<std::string> entries;
+		try {
+			entries = system::getEntries(dir, 4);
+		}
+		catch (std::exception& e) {
+			continue;
+		}
+		for (const std::string& path : entries) {
+			std::string ext = string::lowercase(system::getExtension(path));
+			if (ext != ".ttf" && ext != ".otf" && ext != ".ttc")
+				continue;
+			std::string name = system::getStem(path);
+			if (name.empty() || name[0] == '.' || !seen.insert(string::lowercase(name)).second)
+				continue;
+			fonts.push_back(std::make_pair(name, path));
+		}
+	}
+	std::sort(fonts.begin(), fonts.end(), [](const std::pair<std::string, std::string>& a, const std::pair<std::string, std::string>& b) {
+		return string::lowercase(a.first) < string::lowercase(b.first);
+	});
+	return fonts;
+}
 
 struct TitlesField : ui::TextField {
 	Titles* m = NULL;
@@ -788,7 +850,25 @@ struct TitlesWidget : TheiaWidget {
 		if (!fb)
 			return;
 		static const char* files[3] = {"res/fonts/DejaVuSans.ttf", "res/fonts/Nunito-Bold.ttf", "res/fonts/ShareTechMono-Regular.ttf"};
-		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system(files[clamp(m->font, 0, 2)]));
+		std::shared_ptr<window::Font> font;
+		m->fontMissing = false;
+		if (!m->fontPath.empty()) {
+			// A font file from this computer. It may be missing (a patch from another machine) or in a
+			// format Rack cannot read; either way fall back to a built-in font and keep the text showing.
+			try {
+				if (system::isFile(m->fontPath))
+					font = APP->window->loadFont(m->fontPath);
+			}
+			catch (std::exception& e) {
+				font = NULL;
+			}
+			if (!font || font->handle < 0) {
+				font = NULL;
+				m->fontMissing = true;
+			}
+		}
+		if (!font)
+			font = APP->window->loadFont(asset::system(files[clamp(m->font, 0, 2)]));
 		std::vector<std::string> lines = string::split(m->text, "|");
 		if (lines.empty())
 			lines.push_back("");
@@ -842,9 +922,49 @@ struct TitlesWidget : TheiaWidget {
 		field->m = m;
 		field->setText(m->text);
 		menu->addChild(field);
-		menu->addChild(createIndexSubmenuItem("Font", {"Sans", "Bold", "Mono"},
-			[m]() { return (size_t) clamp(m->font, 0, 2); },
-			[m](size_t i) { m->font = (int) i; m->dirty = true; }));
+		std::string current = m->fontPath.empty() ? std::string(m->font == 1 ? "Bold" : (m->font == 2 ? "Mono" : "Sans")) : system::getStem(m->fontPath) + (m->fontMissing ? " (not found)" : "");
+		menu->addChild(createSubmenuItem("Font", current, [m](ui::Menu* sub) {
+			static const char* builtin[3] = {"Sans", "Bold", "Mono"};
+			for (int i = 0; i < 3; i++) {
+				sub->addChild(createCheckMenuItem(builtin[i], "",
+					[m, i]() { return m->fontPath.empty() && m->font == i; },
+					[m, i]() { m->font = i; m->fontPath = ""; m->dirty = true; }));
+			}
+			sub->addChild(new ui::MenuSeparator);
+			sub->addChild(createMenuItem("Choose a font file...", "", [m]() {
+				osdialog_filters* filters = osdialog_filters_parse("Font:ttf,otf,ttc");
+				char* p = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
+				osdialog_filters_free(filters);
+				if (p) {
+					m->fontPath = p;
+					m->dirty = true;
+					std::free(p);
+				}
+			}));
+			// Fonts installed on this computer, grouped by first letter so the list stays usable.
+			const std::vector<std::pair<std::string, std::string>>& fonts = systemFonts();
+			sub->addChild(createMenuLabel(string::f("Installed fonts (%d)", (int) fonts.size())));
+			std::string groups = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#";
+			for (char g : groups) {
+				std::vector<std::pair<std::string, std::string>> in;
+				for (const std::pair<std::string, std::string>& f : fonts) {
+					char c = (char) std::toupper((unsigned char) f.first[0]);
+					bool letter = c >= 'A' && c <= 'Z';
+					if ((letter && c == g) || (!letter && g == '#'))
+						in.push_back(f);
+				}
+				if (in.empty())
+					continue;
+				sub->addChild(createSubmenuItem(std::string(1, g), string::f("%d", (int) in.size()), [m, in](ui::Menu* letterMenu) {
+					for (const std::pair<std::string, std::string>& f : in) {
+						std::string path = f.second;
+						letterMenu->addChild(createCheckMenuItem(f.first, "",
+							[m, path]() { return m->fontPath == path; },
+							[m, path]() { m->fontPath = path; m->dirty = true; }));
+					}
+				}));
+			}
+		}));
 	}
 };
 

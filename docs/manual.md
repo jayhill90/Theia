@@ -385,7 +385,8 @@ Puts text on screen as a key signal: white letters on black.
 
 Controls
 - **X, Y, SIZE**.
-- **Right-click menu**: type the text (use | to start a new line) and choose the font: sans, bold or mono. The readout shows the text.
+- **Right-click menu > Text**: type the text; use | to start a new line. The readout shows it.
+- **Right-click menu > Font**: three built-in fonts (sans, bold, mono), every font installed on this computer, listed by first letter, or any font file you choose (.ttf, .otf, .ttc).
 
 Inputs
 - A CV jack for X, Y and SIZE.
@@ -396,6 +397,7 @@ Outputs
 Tips
 - Send TEXT to Fader's CV input or Keyer's EXT KEY to cut the letters out of one picture and fill them with another.
 - Titles are drawn by Rack's interface, so the module's panel must be on screen at least once for the text to appear.
+- A patch remembers an installed font by where its file is. Opened on a computer without that font, the text still shows, in a built-in font, and the Font menu says the font was not found.
 
 <br clear="right">
 
