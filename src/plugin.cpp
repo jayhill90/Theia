@@ -45,4 +45,7 @@ void init(Plugin* p) {
 	p->addModel(modelLatch);
 	p->addModel(modelGrid);
 	p->addModel(modelStore);
+	p->addModel(modelDualVCO);
+	p->addModel(modelSum);
+	p->addModel(modelNonlinear);
 }

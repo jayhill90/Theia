@@ -115,6 +115,9 @@ body:
         - Latch
         - Grid
         - Store
+        - Dual VCO
+        - Sum
+        - Nonlinear
         - Not sure / the whole plugin
     validations:
       required: true

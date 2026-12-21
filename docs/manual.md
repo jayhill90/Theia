@@ -1,14 +1,14 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with sixteen patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with eighteen patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
 - [Modules](#modules)
   - System: [Sync](#sync), [Output](#output)
-  - Generators: [Ramps](#ramps), [VCO](#vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Color](#color)
-  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Combine](#combine), [Keyer](#keyer)
-  - Shaping: [Scale](#scale), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Color](#color)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Keyer](#keyer)
+  - Shaping: [Scale](#scale), [Nonlinear](#nonlinear), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
   - Colour: [Proc Amp](#proc-amp), [Component](#component)
   - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
@@ -144,6 +144,32 @@ Outputs
 Tips
 - For steady vertical bars use RANGE H with SYNC H. For steady horizontal bars use RANGE V with SYNC V.
 - PULSE is the natural clock for Counter, Shift and Latch.
+
+<br clear="right">
+
+#### Dual VCO
+
+<img src="modules/DualVCO.png" alt="Dual VCO panel" height="380" align="right">
+
+Two identical oscillators in one module, A on the left and B on the right. Each covers everything from line-rate patterns down to motion that takes many seconds, in eight ranges. The readout shows the range and the frequency.
+
+Controls
+- **FREQ**: tunes across the range, 100:1 from one end to the other.
+- **RANGE**: eight positions, counter-clockwise to clockwise. **H LOCK**: 20 kHz to 2 MHz, restarts on every line, for steady vertical bars. **V+ LOCK**: 300 Hz to 30 kHz, restarts on every frame, for steady horizontal bars. **V- LOCK**: 6 to 600 Hz, restarts on every frame, for a few wide bars or a gradient. **SECONDS**: one cycle in 20 s down to 0.2 s. **FRAMES**: one cycle in 100 frames down to 1 frame, always a whole number of frames. **V- FREE, V+ FREE, H FREE**: the same three bands without the restart, so the pattern drifts and rolls.
+- **CV AMT**: amount for the CV input, can be negative.
+
+Inputs
+- **CV**: from a CV source it changes the frequency exponentially; at full CV AMT, 5 V covers the whole 100:1 range. From a video source it bends the phase, as on VCO.
+- **CLOCK**: restarts the wave. In the three LOCK ranges it restarts at every rising edge of the clock. In the other ranges the wave is held at its start for as long as the clock is high and runs when it goes low.
+
+Outputs
+- **SQR, SIN, PARAB** (parabola: a rounded hump, bright in the middle), **2 RAMP** (two ramps per cycle), **TRI**, for each oscillator.
+
+Tips
+- Use one half for a pattern and the other in SECONDS or FRAMES to move it.
+- FRAMES gives loops that repeat exactly, which is useful for recordings that must loop cleanly.
+- Patch another oscillator's pulse into CLOCK in H LOCK to chop the bars into repeating groups (see Clocked bars).
+- A video clock is followed in 96 steps along the line or column, as in Counter, so restarts land on that grid and cost extra GPU time. A clock from an ordinary Rack module costs nothing extra; in the LOCK ranges it has no visible effect, because the wave already restarts every line or frame.
 
 <br clear="right">
 
@@ -420,6 +446,25 @@ Outputs
 
 <br clear="right">
 
+#### Sum
+
+<img src="modules/Sum.png" alt="Sum panel" height="380" align="right">
+
+A dual summing and distribution amplifier. Each section, A and B, adds three signals, subtracts a fourth, and gives the result on three outputs.
+
+Inputs
+- **+** (x3): added together.
+- **-**: subtracted from the total.
+
+Outputs
+- **OUT** (x3): three copies of the section's sum. The sum is not clipped, so follow it with Proc if it goes past white.
+
+Tips
+- With nothing patched into B's first + input, B starts from A's sum. One signal into A then appears on all six outputs, and anything patched into B is added to or subtracted from A's mix.
+- Subtracting a signal from itself delayed or shifted leaves only what changed: try a shape minus the same shape moved slightly.
+
+<br clear="right">
+
 #### Combine
 
 <img src="modules/Combine.png" alt="Combine panel" height="380" align="right">
@@ -476,6 +521,34 @@ Outputs
 
 Tips
 - Use the middle position for audio and bipolar LFOs so their negative half is not lost.
+
+<br clear="right">
+
+#### Nonlinear
+
+<img src="modules/Nonlinear.png" alt="Nonlinear panel" height="380" align="right">
+
+Three fixed functions: logic that works on grey levels, a rectifier, and gamma. There are no knobs, only two NEG switches.
+
+Controls
+- **NEG A**: inverts input A before the logic.
+- **NEG** (gamma): inverts the gamma input first, so the curves bend the other way.
+
+Inputs
+- **A, B**: the two signals for the logic section.
+- **IN** (rectifier): the signal to fold or split.
+- **IN** (gamma): the signal to reshape.
+
+Outputs
+- **MIN**: the darker of A and B at each point. **MAX**: the lighter. **ABS**: the difference between them, whichever is larger (an analog XOR: black where they match). **INTER**: A wherever A is lighter than B, black elsewhere. **CLIP**: only the amount by which A rises above B. Unlike Logic, nothing is forced to black or white, so gradients and soft edges survive.
+- **MIRROR**: folded around mid grey. Black and white both become black and mid grey becomes white, so a triangle or ramp comes out as a triangle at twice the frequency. **DARKS**: the darker half of the range stretched to full range, with everything above mid grey white. **LIGHTS**: the lighter half stretched to full range, with everything below mid grey black.
+- **SQUARE**: darkens the mid greys. **LOG**: brightens them. Black and white stay where they are.
+
+Tips
+- MIN and MAX of two gradients give soft-edged overlaps and unions; ABS of a horizontal and a vertical triangle gives a diamond lattice.
+- DARKS and LIGHTS split one signal into two layers you can colour separately, for example through Matrix.
+- Flip NEG A to turn MIN into a soft mask: B shows only where A is dark.
+- MIN, MAX and MIRROR overlap with Combine and Rectify; this module collects the fixed versions in one place.
 
 <br clear="right">
 
@@ -1111,6 +1184,36 @@ One patch, two pictures. The first Output shows the Plaid picture. Its THRU R, G
 Things to try
 - Press WINDOW on both Outputs and put them on different displays.
 - Use B+W alone into the second Output's R input for a black-and-white copy.
+
+### Clocked bars
+
+![Clocked bars output](patches/17-clocked-bars-out.jpg)
+
+![Clocked bars patch](patches/17-clocked-bars-rack.png)
+
+Patch file: [`17-clocked-bars.vcv`](patches/17-clocked-bars.vcv)
+
+Dual VCO and Sum. A VCO's pulse, three to a line, clocks oscillator A, which is in H LOCK: its double ramp restarts at every pulse, so the fine bars fall into three repeating groups (red). Oscillator B draws horizontal bars in V+ LOCK. Sum's A section adds A's triangle to B's parabola (green); its B section starts from that mix and subtracts the clock pulse (blue).
+
+Things to try
+- Turn the VCO's FREQ to change the size of the groups, and Dual VCO's left FREQ to change the bars inside them.
+- Switch oscillator A to H FREE: the bars now only run where the clock is low.
+- Set oscillator B to SECONDS and patch its sine into oscillator A's CV to make the bars breathe.
+
+### Soft logic
+
+![Soft logic output](patches/18-soft-logic-out.jpg)
+
+![Soft logic patch](patches/18-soft-logic-rack.png)
+
+Patch file: [`18-soft-logic.vcv`](patches/18-soft-logic.vcv)
+
+Nonlinear on its own, fed by Ramps. The horizontal and vertical triangles go into the logic section. MIN gives a pyramid, which the rectifier folds into a box outline (MIRROR, red). ABS goes through the gamma section's LOG output (green). MAX is patched straight to blue.
+
+Things to try
+- Swap MIRROR for DARKS or LIGHTS to see the two halves of the pyramid.
+- Use SQUARE in place of LOG, or flip the NEG switches.
+- Replace one triangle with a VCO.
 
 ## Making a patch follow your music
 

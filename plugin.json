@@ -380,6 +380,38 @@
         "Visual",
         "Delay"
       ]
+    },
+    {
+      "slug": "DualVCO",
+      "name": "Dual VCO",
+      "description": "Two wide-range video oscillators with eight range and sync modes, clock inputs and five wave shapes each",
+      "tags": [
+        "Visual",
+        "Oscillator",
+        "Low-frequency oscillator",
+        "Dual"
+      ]
+    },
+    {
+      "slug": "Sum",
+      "name": "Sum",
+      "description": "Dual summing and distribution amplifier: three adding inputs, one subtracting input and three outputs per section",
+      "tags": [
+        "Visual",
+        "Mixer",
+        "Multiple",
+        "Dual"
+      ]
+    },
+    {
+      "slug": "Nonlinear",
+      "name": "Nonlinear",
+      "description": "Nonlinear functions: analog logic on grey levels, rectifier (mirror, darks, lights) and gamma (square and log)",
+      "tags": [
+        "Visual",
+        "Logic",
+        "Waveshaper"
+      ]
     }
   ]
 }

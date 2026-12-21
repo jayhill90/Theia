@@ -4,7 +4,7 @@ Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and sixteen example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and eighteen example patches you can open in Rack.
 
 ## Examples
 
@@ -41,6 +41,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, sharing to other apps (Spout / Syphon), recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
 | [Ramps](docs/manual.md#ramps) | H and V ramps, inverted and triangle versions, phase shift. |
 | [VCO](docs/manual.md#vco) | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
+| [Dual VCO](docs/manual.md#dual-vco) | Two wide-range oscillators, each with eight range and sync modes (locked or free horizontal and vertical bands, seconds, frames), a clock input and square, sine, parabola, double ramp and triangle outputs. |
 | [Quad](docs/manual.md#quad) | Quadrature oscillator, four phases. |
 | [Fader](docs/manual.md#fader) | Crossfader / VCA. With a key as CV it is a keyer. |
 | [Proc](docs/manual.md#proc) | Gain, bias, invert, clip. |
@@ -48,7 +49,9 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Multiply](docs/manual.md#multiply) | Four-quadrant multiplier. |
 | [Scale](docs/manual.md#scale) | Quad CV range converter. |
 | [Matrix](docs/manual.md#matrix) | 3x3 matrix mixer / colourizer. |
+| [Sum](docs/manual.md#sum) | Dual summing and distribution amplifier: three adding inputs, one subtracting input and three outputs per section; B starts from A's sum. |
 | [Combine](docs/manual.md#combine) | Min, max, sum, difference. |
+| [Nonlinear](docs/manual.md#nonlinear) | Fixed nonlinear functions: analog logic on grey levels (minimum, maximum, absolute difference, intersection, clip), a rectifier (mirror, darks, lights) and gamma (square and log), with negative switches. |
 | [Folds](docs/manual.md#folds) | Triple wave folder. |
 | [Curves](docs/manual.md#curves) | Triple exp / log shaper. |
 | [Compare](docs/manual.md#compare) | Triple comparator with AND, OR, XOR. |

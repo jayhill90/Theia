@@ -46,3 +46,6 @@ extern Model* modelShift;
 extern Model* modelLatch;
 extern Model* modelGrid;
 extern Model* modelStore;
+extern Model* modelDualVCO;
+extern Model* modelSum;
+extern Model* modelNonlinear;

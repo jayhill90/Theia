@@ -14,7 +14,7 @@ picture and costs SCAN_STEPS evaluations of whatever feeds the clock.
 static const int SCAN_STEPS = 96;
 
 /** Emits the scan loop. Inside `body`, `sp` is the sample position and `e` is 1.0 on a rising clock edge. */
-static void scanLoop(Builder& b, const std::string& clk, const std::string& axis, const std::string& body) {
+void scanLoop(Builder& b, const std::string& clk, const std::string& axis, const std::string& body) {
 	int id = b.counter++;
 	std::string s = string::f("  float pc%d = 0.0;\n  float lim%d = mix(p.x, p.y, ", id, id) + axis + ");\n";
 	s += string::f("  for (int i = 0; i < %d; i++) {\n    float sx = (float(i) + 0.5) / %d.0;\n    if (sx > lim%d) break;\n", SCAN_STEPS, SCAN_STEPS, id);

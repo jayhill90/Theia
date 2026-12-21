@@ -4,6 +4,9 @@
 
 Saved patches from earlier versions open unchanged.
 
+- New module, Dual VCO: two oscillators with eight range and sync modes each (locked or free horizontal and vertical bands, seconds, frames), clock inputs and five wave shapes.
+- New module, Sum: a dual summing and distribution amplifier with a subtracting input per section.
+- New module, Nonlinear: analog logic on grey levels, a rectifier (mirror, darks, lights) and a gamma section.
 - Bypass now works: a bypassed module is taken out of the picture. Processors pass their input through; generators go black.
 - Source: added a RATE knob with CV for video playback speed (paused to 4x).
 - Source: added a LOOP / ONCE switch, a RESTART trigger input and an END output for video files.

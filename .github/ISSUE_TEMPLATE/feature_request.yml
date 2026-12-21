@@ -65,5 +65,8 @@ body:
         - Latch
         - Grid
         - Store
+        - Dual VCO
+        - Sum
+        - Nonlinear
     validations:
       required: false
