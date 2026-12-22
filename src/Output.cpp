@@ -32,6 +32,8 @@ struct TheiaOutput : TheiaModule {
 	int monitor = 0;
 	int codec = Recorder::H264;
 	bool vsync = false;
+	/** Keep the output window above other windows. */
+	bool onTop = false;
 	std::string ffmpegPath;
 	std::string recordDir;
 	/** 0 = 8 bits per colour, 1 = 16-bit float for the picture and picture memories (smoother feedback). */
@@ -120,6 +122,7 @@ struct TheiaOutput : TheiaModule {
 		json_object_set_new(rootJ, "monitor", json_integer(monitor));
 		json_object_set_new(rootJ, "codec", json_integer(codec));
 		json_object_set_new(rootJ, "vsync", json_boolean(vsync));
+		json_object_set_new(rootJ, "onTop", json_boolean(onTop));
 		json_object_set_new(rootJ, "ffmpegPath", json_string(ffmpegPath.c_str()));
 		json_object_set_new(rootJ, "recordDir", json_string(recordDir.c_str()));
 		json_object_set_new(rootJ, "precision", json_integer(precision));
@@ -136,6 +139,8 @@ struct TheiaOutput : TheiaModule {
 			codec = clamp((int) json_integer_value(j), 0, (int) Recorder::NUM_CODECS - 1);
 		if ((j = json_object_get(rootJ, "vsync")))
 			vsync = json_boolean_value(j);
+		if ((j = json_object_get(rootJ, "onTop")))
+			onTop = json_boolean_value(j);
 		if ((j = json_object_get(rootJ, "ffmpegPath")))
 			ffmpegPath = json_string_value(j);
 		if ((j = json_object_get(rootJ, "recordDir")))
@@ -766,9 +771,10 @@ struct Renderer {
 struct OutWindow {
 	GLFWwindow* win = NULL;
 	bool fullscreen = false;
-	bool closeRequested = false, escRequested = false, toggleRequested = false;
+	bool closeRequested = false, escRequested = false, toggleRequested = false, onTopRequested = false;
 	int wx = 120, wy = 120, ww = 960, wh = 540;
 	int vsync = -1;
+	int onTop = -1;
 
 	static void keyCallback(GLFWwindow* w, int key, int scancode, int action, int mods) {
 		OutWindow* o = (OutWindow*) glfwGetWindowUserPointer(w);
@@ -778,6 +784,8 @@ struct OutWindow {
 			o->escRequested = true;
 		if (key == GLFW_KEY_F)
 			o->toggleRequested = true;
+		if (key == GLFW_KEY_T)
+			o->onTopRequested = true;
 	}
 
 	static void closeCallback(GLFWwindow* w) {
@@ -807,7 +815,8 @@ struct OutWindow {
 		glfwSetWindowCloseCallback(win, closeCallback);
 		fullscreen = false;
 		vsync = -1;
-		closeRequested = escRequested = toggleRequested = false;
+		onTop = -1;
+		closeRequested = escRequested = toggleRequested = onTopRequested = false;
 	}
 
 	void close() {
@@ -817,6 +826,14 @@ struct OutWindow {
 		win = NULL;
 		fullscreen = false;
 		glfwMakeContextCurrent(APP->window->win);
+	}
+
+	/** Remembered by GLFW while fullscreen and applied when the window comes back. */
+	void setOnTop(bool top) {
+		if (!win || onTop == (int) top)
+			return;
+		glfwSetWindowAttrib(win, GLFW_FLOATING, top ? GLFW_TRUE : GLFW_FALSE);
+		onTop = top;
 	}
 
 	void setFullscreen(bool fs, int monitorIndex) {
@@ -1016,6 +1033,11 @@ struct TheiaDisplay : widget::Widget {
 		}
 		if (ow.win) {
 			ow.setFullscreen(wantFull, module->monitor);
+			if (ow.onTopRequested) {
+				ow.onTopRequested = false;
+				module->onTop = !module->onTop;
+			}
+			ow.setOnTop(module->onTop);
 			ow.present(r.tex[r.cur], r.w, r.h, module->vsync);
 		}
 
@@ -1186,6 +1208,7 @@ struct OutputWidget : TheiaWidget {
 				[m]() { return (size_t) std::max(m->monitor, 0); },
 				[m](size_t i) { m->monitor = (int) i; }));
 		}
+		menu->addChild(createBoolPtrMenuItem("Keep output window on top", "T in the window", &m->onTop));
 		menu->addChild(createBoolPtrMenuItem("VSync output window", "", &m->vsync));
 
 		menu->addChild(new ui::MenuSeparator);

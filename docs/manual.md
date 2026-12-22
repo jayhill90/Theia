@@ -81,9 +81,10 @@ Turns three signals into the final colour picture, shows it, and sends it out of
 Controls
 - **WINDOW**: opens a separate output window you can drag to any display.
 - **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
+- **Keep output window on top** (right-click menu, or T in the output window): the window stays in front of Rack while you patch. Each Output has its own setting, saved with the patch.
 - **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
 - **SHARE**: sends the picture to other apps on the same computer, using Spout on Windows and Syphon on Mac. The sender is called Theia.
-- **Right-click menu**: fullscreen display, VSync, codec, recordings folder, ffmpeg location, and the options below.
+- **Right-click menu**: fullscreen display, keep on top, VSync, codec, recordings folder, ffmpeg location, and the options below.
 - **Codec**: H.264, ProRes, or H.264 made by the graphics card. The graphics card encoder keeps up better at 1440p and 4K. It needs an ffmpeg that supports it (VideoToolbox on Mac; NVIDIA, AMD or Intel on Windows; NVIDIA or Intel on Linux). If none works, Theia uses the processor instead and says so when the file is saved.
 - **Precision**: 16-bit (the default) keeps Feedback and Store trails smooth and lets them fade fully to black; 8-bit is the older behaviour and uses less graphics memory.
 - **Logic detail**: 96, 192 or 384 steps per line for Counter, Shift, Latch and clocked Dual VCOs. More steps look finer and cost more GPU time.

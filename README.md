@@ -98,7 +98,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 
 All on the Output module:
 
-- **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. OBS can capture it as a window.
+- **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. To patch on one monitor, turn on **Keep output window on top** in the right-click menu, or press T in the window. OBS can capture it as a window.
 - **FULLSCREEN** fills the display chosen in the right-click menu. Press F or Esc in the output window to toggle.
 - **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout: OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon: OBS with a Syphon source, VDMX, Resolume and MadMapper can receive it.
 - **RECORD** writes H.264 `.mp4` (made by the processor or the graphics card) or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder. Turn on **Frame-exact** in the right-click menu to record every frame in order, even when the patch is too heavy to run in real time. It is the way to record at 4K.

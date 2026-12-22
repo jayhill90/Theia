@@ -17,6 +17,10 @@ Audio files:
 
 - Source plays audio files (WAV, AIFF, FLAC, MP3, M4A, Ogg and more) through new AUD L and AUD R jacks. RATE changes the speed, and LOOP / ONCE, RESTART and END work as they do for video.
 
+Output window:
+
+- "Keep output window on top" in Output's right-click menu, or T in the window, keeps the picture in front of Rack while you patch.
+
 More CV inputs:
 
 - Palette: CV inputs for all four hues, all four levels and saturation. Shift already had one.
