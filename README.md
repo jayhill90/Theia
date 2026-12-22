@@ -2,6 +2,8 @@
 
 Analog-style video synthesis for VCV Rack 2. Patch video the way you patch audio: sync, ramps, oscillators, keyers, mixers and colour processors, then send the picture to a window, a second display, other apps (Spout on Windows, Syphon on Mac) or a video file.
 
+The name comes from Greek mythology: Theia is the Titaness associated with sight, brilliance and light, and the mother of the Sun, the Moon and the Dawn.
+
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
 **[Read the manual](docs/manual.md)** for every module and twenty-one example patches you can open in Rack.
