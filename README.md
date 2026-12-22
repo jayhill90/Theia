@@ -38,7 +38,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 
 | Module | Function |
 |---|---|
-| [Sync](docs/manual.md#sync) | Format master (720p, 1080p, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
+| [Sync](docs/manual.md#sync) | Format master (720p, 1080p, 1440p, 4K, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
 | [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, sharing to other apps (Spout / Syphon), recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
 | [Ramps](docs/manual.md#ramps) | H and V ramps, inverted and triangle versions, phase shift. |
 | [VCO](docs/manual.md#vco) | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
@@ -63,7 +63,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Soften](docs/manual.md#soften) | Horizontal softener / edge enhancer. |
 | [Bent](docs/manual.md#bent) | Overdriven, misbehaving enhancer. |
 | [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
-| [Source](docs/manual.md#source) | Still image or video file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Video needs ffmpeg and plays without its audio. |
+| [Source](docs/manual.md#source) | Still image, video file or audio file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Audio plays through its own left and right jacks. Video and audio need ffmpeg; video plays without its sound. |
 | [Polar](docs/manual.md#polar) | Angle and radius ramps with movable centre and repeats. |
 | [Shapes](docs/manual.md#shapes) | Diamond-to-circle-to-square shape with soft edge and gradient; accepts external ramps. |
 | [Drift](docs/manual.md#drift) | Ramps that scroll at a set speed. |
@@ -99,7 +99,7 @@ All on the Output module:
 - **WINDOW** opens a separate output window. Drag it to any display, including a virtual one. OBS can capture it as a window.
 - **FULLSCREEN** fills the display chosen in the right-click menu. Press F or Esc in the output window to toggle.
 - **SHARE** sends the picture straight to other apps on the same computer, as a sender named "Theia". On Windows it uses Spout: OBS with the Spout plugin, Resolume and TouchDesigner can receive it. On macOS it uses Syphon: OBS with a Syphon source, VDMX, Resolume and MadMapper can receive it.
-- **RECORD** writes H.264 `.mp4` or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder. Turn on **Frame-exact** in the right-click menu to record every frame in order, even when the patch is too heavy to run in real time.
+- **RECORD** writes H.264 `.mp4` (made by the processor or the graphics card) or ProRes `.mov` (right-click to choose), with the audio patched into AUD L and AUD R. Recording needs `ffmpeg` on the machine (`brew install ffmpeg` on macOS). Files go to `Movies/Theia` (or `Videos/Theia`) unless you choose another folder. Turn on **Frame-exact** in the right-click menu to record every frame in order, even when the patch is too heavy to run in real time. It is the way to record at 4K.
 
 ## Building
 

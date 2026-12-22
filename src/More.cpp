@@ -41,6 +41,8 @@ struct DualVCO : TheiaModule {
 
 	PhaseCore core[2];
 	double fps = 60.0;
+	/** Set each frame: stretch of the H and V ranges to match other formats (see FrameInfo). */
+	double scaleH = 1.0, scaleV = 1.0;
 	/** Set by the engine while the SYNC input (as CV) is high, and latched so a short trigger between two video frames is not missed. */
 	std::atomic<bool> gate[2];
 	std::atomic<bool> sawHigh[2];
@@ -89,7 +91,9 @@ struct DualVCO : TheiaModule {
 		const Range& r = range(rangeIndex(i));
 		if (r.lo <= 0.0)
 			return fps / framesPerCycle(i);
-		return r.lo * std::pow(100.0, (double) tune(i));
+		// the SECONDS range is real time in every format
+		double k = r.lo >= 20000.0 ? scaleH : (r.lo >= 1.0 ? scaleV : 1.0);
+		return k * r.lo * std::pow(100.0, (double) tune(i));
 	}
 
 	std::string readout(int i) {
@@ -122,6 +126,8 @@ struct DualVCO : TheiaModule {
 
 	void frame(const FrameInfo& fi) override {
 		fps = fi.fps;
+		scaleH = fi.scaleH;
+		scaleV = fi.scaleV;
 		for (int i = 0; i < 2; i++) {
 			const Range& r = range(rangeIndex(i));
 			core[i].advance(currentFreq(i), fi, r.sync);

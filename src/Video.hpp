@@ -36,15 +36,18 @@ struct VideoReader {
 		return false;
 	}
 
-	void start(const std::string& ffmpeg, const std::string& path, double fps_, bool loop = true) {
+	void start(const std::string& ffmpeg, const std::string& path, double fps_, bool loop = true, int boxW = 1280, int boxH = 720) {
 		stop();
 		fps = fps_;
 		failed = false;
 		ended = false;
 		stopping = false;
-		// fit inside 1280x720, keep aspect
-		std::string cmd = "\"" + ffmpeg + "\" -nostdin -loglevel quiet " + std::string(loop ? "-stream_loop -1 " : "") + "-i \"" + path + "\" -an -vf "
-			+ string::f("fps=%d/1000,scale=1280:720:force_original_aspect_ratio=decrease", (int) std::round(fps * 1000.0))
+		// Fit inside the box, keep aspect. In boxes above 720p a small video is left at its own size:
+		// enlarging it here would only make more data to move, and the graphics card does it anyway.
+		std::string scale = (boxW <= 1280 && boxH <= 720) ? std::string("scale=1280:720")
+			: string::f("scale=min(%d\\,iw):min(%d\\,ih)", boxW, boxH);
+		std::string cmd = "\"" + ffmpeg + "\" -nostdin -loglevel quiet " + std::string(loop ? "-stream_loop -1 " : "") + "-i \"" + path + "\" -an -vf \""
+			+ string::f("fps=%d/1000,", (int) std::round(fps * 1000.0)) + scale + ":force_original_aspect_ratio=decrease\""
 			+ " -f image2pipe -vcodec ppm -";
 #if defined ARCH_WIN
 		cmd = "\"" + cmd + "\"";

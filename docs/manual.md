@@ -29,7 +29,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 
 **Output runs everything.** The picture is computed on the graphics card by the Output module. A patch with no Output module does nothing, and its cables stay dark.
 
-**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll) respond to CV only, not to video signals.
+**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade) respond to CV only, not to video signals.
 
 **Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
 
@@ -56,7 +56,8 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 Sets the video format for the whole patch and gives ordinary Rack modules frame-locked signals to follow. You only need one. Without a Sync module the patch runs at 1280x720, 60 fps.
 
 Controls
-- **FORMAT**: 720p 60, 1080p 60, 1080p 30, NTSC 640x480 59.94, PAL 768x576 50, 4:3 1440x1080, square 1080, vertical 1080x1920. The two readouts show the size and frame rate.
+- **FORMAT**: 720p 60, 1080p 60, 1080p 30, NTSC 640x480 59.94, PAL 768x576 50, 4:3 1440x1080, square 1080, vertical 1080x1920, 1440p 60, 4K 30, 4K 60. The two readouts show the size and frame rate.
+- **Right-click menu > Patterns look the same in every format**: on, VCO, Quad and Dual VCO draw the same number of bars whatever the format, and Noise grain and Store's mosaic keep their size on screen. Their readouts show the frequency actually in use. Off, oscillators keep their frequency in Hz, so a bigger format shows fewer vertical bars, as on real hardware. It is on for Sync modules you add from now on and off in patches saved before version 2.3.5.
 
 Outputs
 - **FRAME**: 10 V pulse at the start of every frame.
@@ -66,7 +67,8 @@ Outputs
 
 Tips
 - All four outputs are normal CV for audio modules, not video. Use FRAME to hard-sync an audio oscillator, or V/OCT to tune one to the frame rate; its waveform then stands still when patched into a Theia input.
-- Higher formats cost more GPU time. If Rack's frame rate drops, try 720p.
+- Higher formats cost more GPU time, roughly in line with the number of pixels: 1080p is 2.25 times 720p, 1440p is 4 times and 4K is 9 times. If Rack's frame rate drops, use a lower format. A good way to work is to patch at 720p with matching patterns on, then switch up to record.
+- 1440p and 4K are meant for fast graphics cards. Vector, Counter, Shift, Latch and long chains of Warp, Mirror, Soften and Edges are the most expensive.
 
 <br clear="right">
 
@@ -81,7 +83,8 @@ Controls
 - **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
 - **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
 - **SHARE**: sends the picture to other apps on the same computer, using Spout on Windows and Syphon on Mac. The sender is called Theia.
-- **Right-click menu**: fullscreen display, VSync, codec (H.264 or ProRes), recordings folder, ffmpeg location, and the four options below.
+- **Right-click menu**: fullscreen display, VSync, codec, recordings folder, ffmpeg location, and the options below.
+- **Codec**: H.264, ProRes, or H.264 made by the graphics card. The graphics card encoder keeps up better at 1440p and 4K. It needs an ffmpeg that supports it (VideoToolbox on Mac; NVIDIA, AMD or Intel on Windows; NVIDIA or Intel on Linux). If none works, Theia uses the processor instead and says so when the file is saved.
 - **Precision**: 16-bit (the default) keeps Feedback and Store trails smooth and lets them fade fully to black; 8-bit is the older behaviour and uses less graphics memory.
 - **Logic detail**: 96, 192 or 384 steps per line for Counter, Shift, Latch and clocked Dual VCOs. More steps look finer and cost more GPU time.
 - **Frame-exact recording**: while recording, Output drives Rack itself, one video frame at a time, so no frame is ever dropped or repeated. A heavy patch records slower than real time and plays back at the right speed. Rack's audio output is silent while it records; audio patched into AUD L and AUD R is still written to the file.
@@ -344,7 +347,7 @@ Controls
 
 Inputs
 - **X, Y**: audio, CV or video.
-- A CV jack under SIZE.
+- A CV jack under each knob.
 
 Outputs
 - **OUT**: the figure.
@@ -366,7 +369,8 @@ Controls
 - **SIZE**: size of the grid and checkerboard squares.
 
 Inputs
-- **CV**: size.
+- **CV** beside PATTERN: steps through the five patterns over 0 to 5 V. CV only.
+- **CV** beside SIZE.
 
 Outputs
 - **R, G, B**.
@@ -573,6 +577,7 @@ Inputs
 - **CLOCK**: each pulse moves to the next scene. CV only.
 - **RESET**: back to the scene set by the knob.
 - **SEL CV**: picks a scene directly; 5 V spans all four.
+- **FADE CV**: crossfade time. CV only.
 
 Outputs
 - **R, G, B**. The lights show which scene is on screen.
@@ -808,13 +813,15 @@ Controls
 
 Inputs
 - **IN**: the signal to colour.
-- **CV**: shift.
+- A CV jack under every **HUE** and **LVL** knob, and one beside **SAT** and **SHIFT**. 5 V turns a hue once round the colour wheel, or raises a level from zero to full. 5 V on SHIFT goes once through all four colours.
 
 Outputs
 - **R, G, B**.
 
 Tips
-- A slow LFO into the shift CV cycles the colours.
+- A slow LFO into the SHIFT CV cycles the colours. Separate LFOs into the four HUE jacks make a palette that never quite repeats.
+- Turn a LVL knob down and patch an envelope into its jack to make one colour flash with a drum.
+- The jacks take video too: a ramp into a HUE jack makes that colour vary across the screen.
 - Set a LVL to zero for a black band between colours.
 
 <br clear="right">
@@ -907,7 +914,7 @@ Controls
 
 Inputs
 - **X WARP, Y WARP**: the control signals, video or CV.
-- A CV jack under X AMT and Y AMT.
+- A CV jack under each knob. 5 V on X POS or Y POS shifts the picture by half a screen.
 - **R IN, G IN, B IN**: the picture. With only R IN patched, all three outputs carry it.
 
 Outputs
@@ -932,7 +939,7 @@ Controls
 - **SPIN**: turns the slice of picture that the kaleidoscope repeats.
 
 Inputs
-- A CV jack under SEGS and SPIN.
+- A CV jack under each knob. MODE steps through its four positions over 0 to 5 V and responds to CV only.
 - **R IN, G IN, B IN**: with only R IN patched, all three outputs carry it.
 
 Outputs
@@ -964,7 +971,7 @@ Outputs
 
 Tips
 - Mix the delayed picture back with the live one through Combine or Fader for echoes.
-- The stored frames are kept at half size, so the delayed picture is a little softer than the live one.
+- The stored frames are kept at half size, so the delayed picture is a little softer than the live one. At 4K each Delay uses about 270 MB of graphics memory.
 
 <br clear="right">
 
@@ -1038,26 +1045,31 @@ Tips
 
 <img src="modules/Image.png" alt="Source panel" height="380" align="right">
 
-Plays a still image or a video file.
+Plays a still image, a video file or an audio file.
 
 Controls
 - **ZOOM, X, Y**
-- **RATE**: video playback speed, from paused through normal (1x) to 4x. Below 1x frames are held; above 1x frames are skipped.
-- **LOOP / ONCE**: loop the video for ever, or play it once and hold the last frame.
-- **Right-click menu**: Load image or video, Restart video, Clear.
+- **RATE**: playback speed, from paused through normal (1x) to 4x. For video, below 1x frames are held and above 1x frames are skipped. For audio it works like tape speed: the pitch goes up and down with it.
+- **LOOP / ONCE**: loop the file for ever, or play it once. Video holds its last frame; audio goes silent.
+- **Right-click menu**: Load image, video or audio, Restart, Clear.
 
 Inputs
 - A CV jack under each knob.
-- **RESTART**: a trigger starts the video again from its first frame.
+- **RESTART**: a trigger starts the file again from the beginning. Audio restarts exactly on the trigger; for video see the tips.
 
 Outputs
 - **R, G, B, Y**.
-- **END**: goes high when a play-once video has finished, and low again when it restarts.
+- **END**: goes high when a play-once file has finished, and low again when it restarts.
+- **AUD L, AUD R**: the sound of an audio file, up to 5 V either way. Mono files play on both. Patch them to your mixer, to Spectrum or Trace, or to Output's AUD L and AUD R so recordings have the sound.
 
 Tips
-- Video needs ffmpeg installed and plays without sound.
-- Playback only runs forwards. Very high rates depend on how fast the computer can decode the file.
-- A restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
+- Video and audio files need ffmpeg installed. Video plays without its sound.
+- Audio files can be WAV, AIFF, FLAC, MP3, M4A, AAC, Ogg, Opus, WMA or CAF. They are held in memory (about 12 MB a minute, up to 90 minutes), so looping and restarting are instant. For loops with no gap use WAV, AIFF or FLAC; compressed formats often add a little silence at the end.
+- Audio plays with or without an Output module in the patch, and R, G, B and Y stay black. To see and hear a file, use a second Source for the picture.
+- To use a video's own sound, save it as an audio file and load that in a second Source. A trigger into both RESTART jacks starts them close together, but not frame-exact.
+- Video files are decoded at up to the size of the picture format, so a 4K file is sharp in a 4K patch. Decoding 4K at full speed takes a fast processor; if playback runs slow, use a smaller file.
+- Playback only runs forwards. Very high video rates depend on how fast the computer can decode the file.
+- A video restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
 - Patch END back into RESTART through a delay or a sequencer to replay the clip on your own schedule.
 
 <br clear="right">
@@ -1149,7 +1161,7 @@ Controls
 
 Inputs
 - **IN**: the picture signal to read.
-- A CV jack under X and Y.
+- A CV jack under **X, Y, SIZE** and **ANGLE**. 5 V on ANGLE is a full turn.
 - **V/OCT**.
 
 Outputs

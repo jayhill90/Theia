@@ -46,6 +46,22 @@ struct Sync : engine::Module, SyncSource {
 		configOutput(VOCT_OUTPUT, "Frame rate as 1 V/oct pitch (CV)");
 	}
 
+	/** On for modules added new; off in patches saved before the option existed, so they keep their look. */
+	bool match = true;
+	bool matchPatterns() override {
+		return match;
+	}
+	json_t* toJson() override {
+		json_t* rootJ = engine::Module::toJson();
+		json_object_set_new(rootJ, "theiaMatchPatterns", json_boolean(match));
+		return rootJ;
+	}
+	void fromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "theiaMatchPatterns");
+		match = j ? json_boolean_value(j) : false;
+		engine::Module::fromJson(rootJ);
+	}
+
 	int formatIndex() override {
 		return clamp((int) std::round(params[FORMAT_PARAM].getValue()), 0, (int) formats().size() - 1);
 	}
@@ -88,6 +104,14 @@ struct SyncWidget : TheiaWidget {
 		out(col(1, 2), 78.f, Sync::VSAW_OUTPUT, "RAMP");
 		out(col(0, 2), 100.f, Sync::FIELD_OUTPUT, "FIELD");
 		out(col(1, 2), 100.f, Sync::VOCT_OUTPUT, "V/OCT");
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Sync* m = dynamic_cast<Sync*>(module);
+		if (!m)
+			return;
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createBoolPtrMenuItem("Patterns look the same in every format", "", &m->match));
 	}
 };
 
@@ -167,6 +191,12 @@ struct VCO : TheiaModule {
 	enum LightId { LIGHTS_LEN };
 
 	PhaseCore core;
+	/** Set each frame: how far the range is stretched to match other formats (see FrameInfo). */
+	double fscale = 1.0;
+	double scaleFor(const FrameInfo& fi) {
+		int range = (int) std::round(params[RANGE_PARAM].getValue());
+		return range >= 2 ? fi.scaleH : (range == 1 ? fi.scaleV : 1.0);
+	}
 
 	VCO() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -194,7 +224,8 @@ struct VCO : TheiaModule {
 	}
 
 	void frame(const FrameInfo& fi) override {
-		core.advance(currentFreq(), fi, (int) std::round(params[SYNC_PARAM].getValue()));
+		fscale = scaleFor(fi);
+		core.advance(currentFreq() * fscale, fi, (int) std::round(params[SYNC_PARAM].getValue()));
 	}
 
 	std::string emit(Builder& b, int o) override {
@@ -222,7 +253,7 @@ struct VCOWidget : TheiaWidget {
 		d->box.size = mm2px(Vec(W - 6.f, 6.f));
 		d->color = ACC_GEN;
 		d->text = [module]() {
-			return module ? hzString(module->currentFreq()) : std::string("15.734 kHz");
+			return module ? hzString(module->currentFreq() * module->fscale) : std::string("15.734 kHz");
 		};
 		addChild(d);
 		knob(col(0, 2), 34.f, VCO::FREQ_PARAM, "FREQ");
@@ -255,6 +286,12 @@ struct Quad : TheiaModule {
 	enum LightId { LIGHTS_LEN };
 
 	PhaseCore core;
+	/** Set each frame: how far the range is stretched to match other formats (see FrameInfo). */
+	double fscale = 1.0;
+	double scaleFor(const FrameInfo& fi) {
+		int range = (int) std::round(params[RANGE_PARAM].getValue());
+		return range >= 2 ? fi.scaleH : (range == 1 ? fi.scaleV : 1.0);
+	}
 
 	Quad() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -273,7 +310,8 @@ struct Quad : TheiaModule {
 	}
 
 	void frame(const FrameInfo& fi) override {
-		core.advance(currentFreq(), fi, 0);
+		fscale = scaleFor(fi);
+		core.advance(currentFreq() * fscale, fi, 0);
 	}
 
 	std::string emit(Builder& b, int o) override {
@@ -296,7 +334,7 @@ struct QuadWidget : TheiaWidget {
 		d->color = ACC_GEN;
 		d->size = 8.f;
 		d->text = [module]() {
-			return module ? hzString(module->currentFreq()) : std::string("0.317 Hz");
+			return module ? hzString(module->currentFreq() * module->fscale) : std::string("0.317 Hz");
 		};
 		addChild(d);
 		knob(col(0, 1), 34.f, Quad::FREQ_PARAM, "FREQ");

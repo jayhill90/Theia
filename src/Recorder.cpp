@@ -89,6 +89,44 @@ std::string Recorder::getMessage() {
 	return message;
 }
 
+/** Options for an H.264 encoder on the graphics card that works with this ffmpeg at this size, or "".
+Tried once per size with a few black frames, because ffmpeg lists encoders the computer may not have. */
+static std::string gpuEncoder(const std::string& ffmpeg, int w, int h, double fps) {
+	static std::map<std::string, std::string> cache;
+	std::string key = ffmpeg + string::f("|%dx%d", w, h);
+	auto it = cache.find(key);
+	if (it == cache.end()) {
+#if defined ARCH_MAC
+		static const char* names[] = {"h264_videotoolbox"};
+#elif defined ARCH_WIN
+		static const char* names[] = {"h264_nvenc", "h264_amf", "h264_qsv"};
+#else
+		static const char* names[] = {"h264_nvenc", "h264_qsv"};
+#endif
+		std::string found;
+		for (const char* n : names) {
+			std::string pix = (std::string(n) == "h264_qsv") ? "nv12" : "yuv420p";
+			std::string opts = std::string("-c:v ") + n + " -pix_fmt " + pix;
+			std::string cmd = quote(ffmpeg) + string::f(" -nostdin -loglevel quiet -f lavfi -i color=black:s=%dx%d:r=30 -frames:v 5 ", w, h) + opts + " -b:v 20M -f null -";
+			if (runCommand(cmd) == 0) {
+				found = opts;
+				break;
+			}
+		}
+		it = cache.insert(std::make_pair(key, found)).first;
+	}
+	if (it->second.empty())
+		return "";
+	// generous bit rate: these encoders are less efficient than x264 and the patterns are full of hard edges
+	int mbit = clamp((int) std::round(0.25 * w * h * fps / 1e6), 12, 160);
+	return it->second + string::f(" -b:v %dM", mbit);
+}
+
+bool Recorder::hasRoom() {
+	std::lock_guard<std::mutex> lock(mx);
+	return q.size() + 1 < maxQueue;
+}
+
 bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int codec_, int w, int h, double fps, float sampleRate_, AudioRing* ring_, std::atomic<bool>* audioOn_) {
 	if (state.load() != IDLE) {
 		setMessage("still finishing the last recording");
@@ -122,6 +160,16 @@ bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int 
 	std::string enc = (codec == PRORES)
 		? "-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le"
 		: "-c:v libx264 -preset veryfast -crf 15 -pix_fmt yuv420p";
+	savedNote = "";
+	if (codec == H264_GPU) {
+		std::string gpu = gpuEncoder(ffmpeg, w, h, fps);
+		if (gpu.empty())
+			savedNote = " (no GPU encoder found, used the processor)";
+		else
+			enc = gpu;
+	}
+	// at most about 256 MB of waiting frames
+	maxQueue = clamp((int) (((size_t) 256 << 20) / ((size_t) w * h * 3)), 6, 24);
 	std::string cmd = quote(ffmpeg) + string::f(" -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d/1000 -i - -vf vflip ", w, h, (int) std::round(fps * 1000.0)) + enc + " " + quote(tmpVideo);
 
 #if !defined ARCH_WIN
@@ -153,7 +201,7 @@ void Recorder::pushFrame(const uint8_t* rgb, size_t bytes, int repeat) {
 		return;
 	{
 		std::lock_guard<std::mutex> lock(mx);
-		if (q.size() >= 24) {
+		if (q.size() >= maxQueue) {
 			// Encoder can't keep up: fold this frame into the previous one to hold A/V sync.
 			q.back().repeat += repeat;
 			dropped += repeat;
@@ -244,7 +292,7 @@ void Recorder::run() {
 			system::rename(tmpVideo, outPath);
 		}
 		system::remove(tmpAudio);
-		setMessage("saved " + system::getFilename(outPath));
+		setMessage("saved " + system::getFilename(outPath) + savedNote);
 	}
 	state = IDLE;
 }

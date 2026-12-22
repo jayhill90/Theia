@@ -49,12 +49,20 @@ struct FrameInfo {
 	int w = 1280, h = 720;
 	double totalLines = 788.0;
 	double lineRate = 47280.0; // Hz
+	/** With "match patterns" on in Sync: factors that make line-rate and frame-rate oscillators draw as many
+	bars as they do at 720p 60, and pixel-sized effects as large. All 1 otherwise. */
+	double scaleH = 1.0, scaleV = 1.0;
+	float pixelScale = 1.f;
 };
 
 /** Implemented by the Sync module. The first one in the patch sets the format. */
 struct SyncSource {
 	virtual ~SyncSource() {}
 	virtual int formatIndex() = 0;
+	/** Patterns look the same in every format instead of keeping their frequency in Hz. */
+	virtual bool matchPatterns() {
+		return false;
+	}
 };
 
 struct Builder;
@@ -161,6 +169,12 @@ struct TheiaModule : engine::Module {
 		probeOutputs(args);
 	}
 
+	/** True for outputs that are ordinary voltages made by process() (sound, say), not part of the picture.
+	Other Theia modules then read them like a cable from any Rack module. */
+	virtual bool isVoltageOutput(int outputId) {
+		return false;
+	}
+
 	/** Return a GLSL float expression for the given output at pixel `p`. UI thread. */
 	virtual std::string emit(Builder& b, int outputId) {
 		return "0.0";
@@ -194,6 +208,12 @@ struct Source {
 	engine::Module* module = NULL;
 	int outputId = -1;
 };
+
+/** The Theia module feeding this cable, if the cable carries picture signal; NULL for ordinary voltages. */
+inline TheiaModule* videoSource(const Source& s) {
+	TheiaModule* t = dynamic_cast<TheiaModule*>(s.module);
+	return (t && !t->isVoltageOutput(s.outputId)) ? t : NULL;
+}
 
 /** Snapshot of the engine's cable graph. */
 struct Graph {

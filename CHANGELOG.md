@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.3.5
+
+Saved patches from earlier versions open unchanged: no jack was renumbered and no module changed width.
+
+1440p and 4K:
+
+- Sync: new formats 1440p 60, 4K 30 and 4K 60, for fast graphics cards.
+- Sync: "Patterns look the same in every format" in the right-click menu. Oscillators draw the same number of bars at any size. On for newly added Sync modules, off in older patches.
+- Output: new codec option, H.264 made by the graphics card.
+- Delay: stored frames are half the picture size in every format, so it is slightly sharper at 1080p.
+- Source: video files are decoded at up to the picture's size instead of 720p, so they are sharper at 1080p and up.
+- Fixed: frame-exact recording could still drop frames when the encoder was slower than the patch. It now waits.
+
+Audio files:
+
+- Source plays audio files (WAV, AIFF, FLAC, MP3, M4A, Ogg and more) through new AUD L and AUD R jacks. RATE changes the speed, and LOOP / ONCE, RESTART and END work as they do for video.
+
+More CV inputs:
+
+- Palette: CV inputs for all four hues, all four levels and saturation. Shift already had one.
+- Warp: CV inputs for X POS and Y POS.
+- Mirror: CV input for MODE.
+- Switcher: CV input for FADE.
+- Vector: CV input for line thickness.
+- Pattern: CV input for the pattern selector.
+- Scanner: CV inputs for SIZE and ANGLE.
+- Some controls on these modules moved so that each jack sits under or beside its knob.
+
 ## 2.3.0
 
 Saved patches from earlier versions open unchanged, with one visible difference: pictures are computed at higher precision, so Feedback and Store trails are smoother (choose 8-bit in Output's menu for the old look).
@@ -13,7 +41,7 @@ New modules:
 - Switcher: four RGB scenes stepped by a clock or CV, with crossfade.
 - Vector: draws two signals against each other.
 - Pattern: test patterns.
-- Titles: text as a key signal.
+- Titles: text as a key signal, in a built-in font, any font installed on the computer, or a font file you choose.
 - Scanner: reads the picture along a path and plays it as audio.
 
 Improvements:

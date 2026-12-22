@@ -382,13 +382,23 @@ struct Renderer {
 			glDeleteTextures(1, &t.atlas);
 		t.atlas = 0;
 		if (t.hist > 0) {
-			// half-size tiles, kept small enough that the sheet fits any graphics card
-			t.tw = std::max(std::min(w / 2, 4096 / HIST_COLS), 1);
-			t.th = std::max(std::min(h / 2, 4096 / HIST_ROWS), 1);
+			// half-size tiles, as far as this graphics card's texture size and memory allow
+			GLint maxTex = 4096;
+			glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
+			t.tw = std::max(std::min(w / 2, (int) maxTex / HIST_COLS), 1);
+			t.th = std::max(std::min(h / 2, (int) maxTex / HIST_ROWS), 1);
+			for (;;) {
+				for (int i = 0; i < 16 && glGetError() != GL_NO_ERROR; i++) {}
+				makeTexture(t.atlas, t.tw * HIST_COLS, t.th * HIST_ROWS, GL_CLAMP_TO_EDGE);
+				if (glGetError() == GL_NO_ERROR || t.tw < 256 || t.th < 256)
+					break;
+				glDeleteTextures(1, &t.atlas);
+				t.tw /= 2;
+				t.th /= 2;
+			}
+			clearTexture(t.atlas);
 			makeTexture(t.tex[0], t.tw, t.th, GL_CLAMP_TO_EDGE);
 			clearTexture(t.tex[0]);
-			makeTexture(t.atlas, t.tw * HIST_COLS, t.th * HIST_ROWS, GL_CLAMP_TO_EDGE);
-			clearTexture(t.atlas);
 			t.idx = 0;
 			t.module->historyTex = t.atlas;
 			t.module->historyLatest = 0.f;
@@ -444,7 +454,7 @@ struct Renderer {
 			std::vector<std::string> exprs;
 			std::set<std::pair<int64_t, int>> seen;
 			for (const auto& kv : graph.bySink) {
-				TheiaModule* t = dynamic_cast<TheiaModule*>(kv.second.module);
+				TheiaModule* t = videoSource(kv.second);
 				int o = kv.second.outputId;
 				if (!t || o < 0 || o >= 32 || o >= (int) t->outputs.size() || (int) targets.size() >= PROBE_MAX)
 					continue;
@@ -516,7 +526,7 @@ struct Renderer {
 		// Tell each module which inputs carry video (so they are not read as CV)...
 		std::map<int64_t, uint32_t> vmask;
 		for (const auto& kv : graph.bySink) {
-			if (kv.first.second < 32 && dynamic_cast<TheiaModule*>(kv.second.module))
+			if (kv.first.second < 32 && videoSource(kv.second))
 				vmask[kv.first.first] |= 1u << kv.first.second;
 		}
 		for (TheiaModule* m : graph.theiaModules)
@@ -645,6 +655,11 @@ struct Renderer {
 		info.h = h;
 		info.totalLines = std::round(h / V_ACTIVE);
 		info.lineRate = fps * info.totalLines;
+		if (graph.sync && graph.sync->matchPatterns()) {
+			info.scaleH = info.lineRate / 47280.0;
+			info.scaleV = fps / 60.0;
+			info.pixelScale = std::min(w, h) / 720.f;
+		}
 		for (TheiaModule* m : modules)
 			m->frame(info);
 		uploadCv(sr, vf);
@@ -910,6 +925,9 @@ struct TheiaDisplay : widget::Widget {
 			exactActive = false;
 			return;
 		}
+		// The encoder is behind: hold still until it catches up, so no frame is ever lost.
+		if (recActive && !rec.hasRoom())
+			return;
 		exactK++;
 		int64_t need = (int64_t) std::ceil((double) exactK * eng->getSampleRate() / r.fps);
 		int64_t n = need - eng->getFrame();
@@ -1173,7 +1191,7 @@ struct OutputWidget : TheiaWidget {
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuLabel("Recording"));
 		menu->addChild(createBoolPtrMenuItem("Frame-exact (no dropped frames; may run slow, no sound while recording)", "", &m->exactRec));
-		menu->addChild(createIndexSubmenuItem("Codec", {"H.264 (.mp4)", "ProRes 422 HQ (.mov)"},
+		menu->addChild(createIndexSubmenuItem("Codec", {"H.264 (.mp4)", "ProRes 422 HQ (.mov)", "H.264, graphics card encoder (.mp4)"},
 			[m]() { return (size_t) m->codec; },
 			[m](size_t i) { m->codec = (int) i; }));
 		menu->addChild(createMenuItem("Open recordings folder", "", [m]() {

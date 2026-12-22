@@ -527,7 +527,9 @@ struct Noise : TheiaModule {
 		initTaps();
 	}
 
+	float pixelScale = 1.f;
 	void frame(const FrameInfo& fi) override {
+		pixelScale = fi.pixelScale;
 		float rate = clamp(params[RATE_PARAM].getValue() + 0.2f * cvVoltage(RATE_INPUT), 0.f, 1.f);
 		if (rate <= 0.001f)
 			return;
@@ -539,7 +541,8 @@ struct Noise : TheiaModule {
 	std::string emit(Builder& b, int o) override {
 		std::string cell = b.shared(this, "cell", "vec2", [&]() {
 			std::string g = b.tmp("clamp(" + b.par(this, GRAIN_PARAM) + " + " + b.in(this, GRAIN_INPUT) + ", 0.0, 1.0)");
-			return "floor(p * uRes / (1.0 + 63.0 * " + g + " * " + g + ")) + " + b.uni([this]() { return seed; });
+			std::string px = b.uni([this]() { return pixelScale; });
+			return "floor(p * uRes / max((1.0 + 63.0 * " + g + " * " + g + ") * " + px + ", 1.0)) + " + b.uni([this]() { return seed; });
 		});
 		if (o == LINES_OUTPUT)
 			return "fract(sin(" + cell + ".y * 91.3458) * 47453.5453)";

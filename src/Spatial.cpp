@@ -1,6 +1,7 @@
 #include "Theia.hpp"
 #include "Widgets.hpp"
 #include "Video.hpp"
+#include "Audio.hpp"
 #include "Recorder.hpp"
 #include <osdialog.h>
 
@@ -219,7 +220,7 @@ Model* modelFeedback = createModel<Feedback, FeedbackWidget>("Feedback");
 struct StillImage : TheiaModule {
 	enum ParamId { ZOOM_PARAM, X_PARAM, Y_PARAM, RATE_PARAM, LOOP_PARAM, PARAMS_LEN };
 	enum InputId { ZOOM_INPUT, X_INPUT, Y_INPUT, RATE_INPUT, RESTART_INPUT, INPUTS_LEN };
-	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, LUMA_OUTPUT, END_OUTPUT, OUTPUTS_LEN };
+	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, LUMA_OUTPUT, END_OUTPUT, LEFT_OUTPUT, RIGHT_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
 	// UI-thread state
@@ -232,6 +233,8 @@ struct StillImage : TheiaModule {
 	bool isVideo = false;
 	bool videoFailed = false;
 	double patchFps = 60.0;
+	/** Largest size worth decoding video at: the picture size, at least 1280x720. */
+	int boxW = 1280, boxH = 720;
 	int64_t lastVideoFrame = -1;
 	int pendingFrames = 0;
 	double pendingAcc = 0.0;
@@ -241,6 +244,33 @@ struct StillImage : TheiaModule {
 	/** A play-once video has finished and is holding its last frame. UI thread. */
 	bool videoEnded = false;
 
+	// audio file playback, on the engine thread
+	bool isAudio = false; // UI thread
+	std::shared_ptr<AudioClip> clip;
+	/** Held by the UI only while it swaps `clip`; the engine never waits for it. */
+	std::mutex clipMutex;
+	double audioPos = 0.0;
+	float audioGain = 0.f;
+	std::atomic<bool> audioRestart{false};
+	std::atomic<bool> audioEnded{false};
+	/** Position in seconds, for the display. */
+	std::atomic<float> audioTime{0.f};
+
+	/** UI thread. The old clip is freed here, never on the engine thread. */
+	void setClip(std::shared_ptr<AudioClip> c) {
+		{
+			std::lock_guard<std::mutex> lock(clipMutex);
+			std::swap(clip, c);
+			audioPos = 0.0;
+			audioEnded = false;
+			audioTime = 0.f;
+		}
+	}
+
+	bool isVoltageOutput(int o) override {
+		return o == LEFT_OUTPUT || o == RIGHT_OUTPUT;
+	}
+
 	StillImage() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configParam(ZOOM_PARAM, -2.f, 2.f, 0.f, "Zoom", "x", 2.f);
@@ -249,28 +279,105 @@ struct StillImage : TheiaModule {
 		configInput(ZOOM_INPUT, "Zoom");
 		configInput(X_INPUT, "X scroll");
 		configInput(Y_INPUT, "Y scroll");
-		configParam(RATE_PARAM, 0.f, 4.f, 1.f, "Video playback speed (0 = paused)", "x");
-		configInput(RATE_INPUT, "Video playback speed (CV)");
-		configSwitch(LOOP_PARAM, 0.f, 1.f, 1.f, "Video playback", {"Play once and hold the last frame", "Loop"});
-		configInput(RESTART_INPUT, "Restart video (trigger)");
-		configOutput(END_OUTPUT, "End of video (high once a play-once video has finished)");
+		configParam(RATE_PARAM, 0.f, 4.f, 1.f, "Playback speed (0 = paused)", "x");
+		configInput(RATE_INPUT, "Playback speed (CV)");
+		configSwitch(LOOP_PARAM, 0.f, 1.f, 1.f, "Playback", {"Play once (video holds its last frame)", "Loop"});
+		configInput(RESTART_INPUT, "Restart (trigger)");
+		configOutput(END_OUTPUT, "End (high once a play-once file has finished)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
 		configOutput(LUMA_OUTPUT, "Luma");
+		configOutput(LEFT_OUTPUT, "Audio left (sound of an audio file)");
+		configOutput(RIGHT_OUTPUT, "Audio right (sound of an audio file)");
 		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
 		initTaps();
 	}
 
 	void process(const ProcessArgs& args) override {
 		TheiaModule::process(args);
-		if (restartTrigger.process(inputs[RESTART_INPUT].getVoltage(), 0.1f, 1.f))
+		bool trig = restartTrigger.process(inputs[RESTART_INPUT].getVoltage(), 0.1f, 1.f);
+		if (trig) {
 			restartReq.store(true, std::memory_order_relaxed);
+			audioRestart.store(true, std::memory_order_relaxed);
+		}
+		playAudio(args);
+	}
+
+	void playAudio(const ProcessArgs& args) {
+		std::unique_lock<std::mutex> lock(clipMutex, std::try_to_lock);
+		if (!lock.owns_lock() || !clip) {
+			outputs[LEFT_OUTPUT].setVoltage(0.f);
+			outputs[RIGHT_OUTPUT].setVoltage(0.f);
+			return;
+		}
+		if (audioRestart.load(std::memory_order_relaxed)) {
+			audioRestart.store(false, std::memory_order_relaxed);
+			audioPos = 0.0;
+			audioEnded.store(false, std::memory_order_relaxed);
+		}
+		bool loop = params[LOOP_PARAM].getValue() > 0.5f;
+		bool done = clip->complete.load(std::memory_order_acquire);
+		int64_t n = clip->count();
+		float rate = clamp(params[RATE_PARAM].getValue() + 0.8f * cvVoltage(RATE_INPUT), 0.f, 4.f);
+		float l = 0.f, r = 0.f;
+		bool playing = false;
+		if (n > 0) {
+			if (done && audioPos >= (double) n) {
+				if (loop) {
+					audioPos = std::fmod(audioPos, (double) n);
+					audioEnded.store(false, std::memory_order_relaxed);
+				}
+				else {
+					audioPos = (double) n;
+					audioEnded.store(true, std::memory_order_relaxed);
+				}
+			}
+			int64_t i = (int64_t) audioPos;
+			// while the file is still being read, wait for it rather than play a gap
+			if (i < n && (done || i + 2 < n)) {
+				playing = rate > 0.f;
+				float f = (float) (audioPos - (double) i);
+				auto get = [&](int64_t k, int ch) {
+					if (k < 0)
+						k = (loop && done) ? k + n : 0;
+					else if (k >= n)
+						k = loop ? k % n : n - 1;
+					return clip->at(clamp64(k, n), ch);
+				};
+				// 4-point Hermite; at normal speed and matching sample rates f is 0 and the file comes out unchanged
+				auto interp = [&](int ch) {
+					float b = get(i, ch);
+					if (f == 0.f)
+						return b;
+					float a = get(i - 1, ch), c = get(i + 1, ch), d = get(i + 2, ch);
+					float c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2.f * c - 0.5f * d, c3 = 0.5f * (d - a) + 1.5f * (b - c);
+					return ((c3 * f + c2) * f + c1) * f + b;
+				};
+				l = interp(0);
+				r = interp(1);
+				audioPos += (double) rate * clip->rate * args.sampleTime;
+			}
+		}
+		// fade over about 2 ms when playback pauses or resumes, so it does not click or hold a DC level
+		float goal = playing ? 1.f : 0.f;
+		audioGain += clamp(goal - audioGain, -500.f * args.sampleTime, 500.f * args.sampleTime);
+		outputs[LEFT_OUTPUT].setVoltage(5.f * audioGain * l);
+		outputs[RIGHT_OUTPUT].setVoltage(5.f * audioGain * r);
+		// works with or without an Output module in the patch
+		outputs[END_OUTPUT].setVoltage(audioEnded.load(std::memory_order_relaxed) ? 5.f : 0.f);
+		audioTime.store((float) (audioPos / clip->rate), std::memory_order_relaxed);
+	}
+
+	static int64_t clamp64(int64_t k, int64_t n) {
+		return std::max((int64_t) 0, std::min(k, n - 1));
 	}
 
 	void frame(const FrameInfo& fi) override {
 		// how many video frames the picture has moved on; the widget feeds that many decoded frames
 		patchFps = fi.fps;
+		boxW = std::max(fi.w, 1280);
+		boxH = std::max(fi.h, 720);
 		if (lastVideoFrame >= 0 && fi.frame > lastVideoFrame) {
 			// playback speed: below 1 frames are held, above 1 frames are skipped
 			double rate = clamp(params[RATE_PARAM].getValue() + 0.8f * cvVoltage(RATE_INPUT), 0.f, 4.f);
@@ -293,7 +400,9 @@ struct StillImage : TheiaModule {
 
 	std::string emit(Builder& b, int o) override {
 		if (o == END_OUTPUT)
-			return b.uni([this]() { return videoEnded ? 1.f : 0.f; });
+			return b.uni([this]() { return (videoEnded || audioEnded.load(std::memory_order_relaxed)) ? 1.f : 0.f; });
+		if (isVoltageOutput(o))
+			return "0.0";
 		std::string c = b.shared(this, "c", "vec3", [&]() {
 			std::string s = b.sampler([this]() { return tex; });
 			std::string ux = b.uni([this]() { return sx; });
@@ -331,6 +440,7 @@ struct ImageWidget : TheiaWidget {
 	VideoReader reader;
 	double readerFps = 0.0;
 	bool readerLoop = true;
+	int readerW = 0, readerH = 0;
 
 	ImageWidget(StillImage* module) {
 		begin(module, 8, "SOURCE", ACC_SPACE);
@@ -342,7 +452,11 @@ struct ImageWidget : TheiaWidget {
 			if (!module || module->path.empty())
 				return std::string("right-click: load");
 			if (module->videoFailed)
-				return std::string("video failed / no ffmpeg");
+				return std::string(module->isAudio ? "audio failed / no ffmpeg" : "video failed / no ffmpeg");
+			if (module->isAudio) {
+				int t = (int) module->audioTime.load(std::memory_order_relaxed);
+				return string::f("%d:%02d ", t / 60, t % 60) + system::getFilename(module->path);
+			}
 			if (!module->tex)
 				return std::string(module->isVideo ? "loading..." : "load failed");
 			return system::getFilename(module->path);
@@ -360,11 +474,13 @@ struct ImageWidget : TheiaWidget {
 		label(colM(0, 4), 72.f, "ONCE", 6.f, COL_DIM);
 		in(colM(1, 4) + 3.f, 66.f, StillImage::RESTART_INPUT, "RESTART");
 		out(colM(3, 4), 66.f, StillImage::END_OUTPUT, "END");
-		divider(80.f);
-		out(colM(0, 4), 96.f, StillImage::R_OUTPUT, "R");
-		out(colM(1, 4), 96.f, StillImage::G_OUTPUT, "G");
-		out(colM(2, 4), 96.f, StillImage::B_OUTPUT, "B");
-		out(colM(3, 4), 96.f, StillImage::LUMA_OUTPUT, "Y");
+		divider(78.f);
+		out(colM(0, 4), 91.f, StillImage::R_OUTPUT, "R");
+		out(colM(1, 4), 91.f, StillImage::G_OUTPUT, "G");
+		out(colM(2, 4), 91.f, StillImage::B_OUTPUT, "B");
+		out(colM(3, 4), 91.f, StillImage::LUMA_OUTPUT, "Y");
+		out(colM(1, 4), 109.f, StillImage::LEFT_OUTPUT, "AUD L");
+		out(colM(2, 4), 109.f, StillImage::RIGHT_OUTPUT, "AUD R");
 	}
 
 	void unload(StillImage* m) {
@@ -374,6 +490,7 @@ struct ImageWidget : TheiaWidget {
 			m->tex = 0;
 			m->videoFailed = false;
 			m->videoEnded = false;
+			m->setClip(NULL);
 		}
 		if (img >= 0 && APP->window && APP->window->vg)
 			nvgDeleteImage(APP->window->vg, img);
@@ -426,8 +543,20 @@ struct ImageWidget : TheiaWidget {
 			m->pathDirty = false;
 			unload(m);
 			m->isVideo = !m->path.empty() && VideoReader::isVideoPath(m->path);
+			m->isAudio = !m->path.empty() && AudioClip::isAudioPath(m->path);
 			m->pendingFrames = 1;
-			if (!m->path.empty() && !m->isVideo) {
+			if (m->isAudio) {
+				std::string ff = Recorder::findFfmpeg("");
+				if (ff.empty() || !system::exists(m->path)) {
+					m->videoFailed = true;
+				}
+				else {
+					// decode at Rack's own rate when it is 44.1 or 48 kHz, so nothing is resampled at normal speed
+					int rate = clamp((int) std::round(APP->engine->getSampleRate()), 44100, 48000);
+					m->setClip(std::make_shared<AudioClip>(ff, m->path, rate));
+				}
+			}
+			else if (!m->path.empty() && !m->isVideo) {
 				NVGcontext* vg = APP->window->vg;
 				img = nvgCreateImage(vg, m->path.c_str(), NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY);
 				if (img > 0) {
@@ -439,17 +568,21 @@ struct ImageWidget : TheiaWidget {
 				}
 			}
 		}
+		if (m && m->isAudio && m->clip && m->clip->failed.load())
+			m->videoFailed = true;
 		if (m && m->isVideo && !m->videoFailed) {
 			// (re)start the decoder at the patch frame rate
 			bool loop = m->params[StillImage::LOOP_PARAM].getValue() > 0.5f;
 			bool restart = m->restartReq.exchange(false);
-			if (readerFps != m->patchFps || readerLoop != loop || restart) {
+			if (readerFps != m->patchFps || readerLoop != loop || readerW != m->boxW || readerH != m->boxH || restart) {
 				std::string ff = Recorder::findFfmpeg("");
 				if (ff.empty() || !system::exists(m->path)) {
 					m->videoFailed = true;
 				}
 				else {
-					reader.start(ff, m->path, m->patchFps, loop);
+					reader.start(ff, m->path, m->patchFps, loop, m->boxW, m->boxH);
+					readerW = m->boxW;
+					readerH = m->boxH;
 					readerFps = m->patchFps;
 					readerLoop = loop;
 					m->pendingFrames = std::max(m->pendingFrames, 1);
@@ -479,8 +612,9 @@ struct ImageWidget : TheiaWidget {
 			return;
 		TheiaWidget::appendContextMenu(menu);
 		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createMenuItem("Load image or video...", "", [m]() {
-			osdialog_filters* filters = osdialog_filters_parse("Image or video:png,jpg,jpeg,bmp,tga,gif,mp4,mov,m4v,mkv,avi,webm,mpg,mpeg");
+		menu->addChild(createMenuItem("Load image, video or audio...", "", [m]() {
+			// no comma in the name: osdialog aborts on it
+			osdialog_filters* filters = osdialog_filters_parse("Image / video / audio:png,jpg,jpeg,bmp,tga,gif,mp4,mov,m4v,mkv,avi,webm,mpg,mpeg,wav,aif,aiff,aifc,flac,mp3,m4a,aac,ogg,oga,opus,wma,caf");
 			char* p = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
 			osdialog_filters_free(filters);
 			if (p) {
@@ -489,9 +623,12 @@ struct ImageWidget : TheiaWidget {
 				std::free(p);
 			}
 		}));
-		menu->addChild(createMenuItem("Restart video", "", [m]() {
-			m->pathDirty = true;
-		}, !m->isVideo));
+		menu->addChild(createMenuItem("Restart", "", [m]() {
+			if (m->isAudio)
+				m->audioRestart = true;
+			else
+				m->pathDirty = true;
+		}, !m->isVideo && !m->isAudio));
 		menu->addChild(createMenuItem("Clear", "", [m]() {
 			m->path = "";
 			m->pathDirty = true;

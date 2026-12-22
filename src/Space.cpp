@@ -21,7 +21,7 @@ static int rgbSource(Builder& b, TheiaModule* m, int base, int ch) {
 
 struct Warp : TheiaModule {
 	enum ParamId { XAMT_PARAM, YAMT_PARAM, XPOS_PARAM, YPOS_PARAM, WRAP_PARAM, PARAMS_LEN };
-	enum InputId { R_INPUT, G_INPUT, B_INPUT, X_INPUT, Y_INPUT, XAMT_INPUT, YAMT_INPUT, INPUTS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, X_INPUT, Y_INPUT, XAMT_INPUT, YAMT_INPUT, XPOS_INPUT, YPOS_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -39,6 +39,8 @@ struct Warp : TheiaModule {
 		configInput(Y_INPUT, "Vertical warp signal");
 		configInput(XAMT_INPUT, "Horizontal warp amount");
 		configInput(YAMT_INPUT, "Vertical warp amount");
+		configInput(XPOS_INPUT, "Horizontal shift (5 V = half a screen)");
+		configInput(YPOS_INPUT, "Vertical shift (5 V = half a screen)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -55,8 +57,8 @@ struct Warp : TheiaModule {
 			return "0.0";
 		std::string f = b.func(this, src);
 		std::string q = b.shared(this, "q", "vec2", [&]() {
-			return "p - vec2(0.5 * " + b.par(this, XPOS_PARAM) + " + (" + b.par(this, XAMT_PARAM) + " + " + b.in(this, XAMT_INPUT) + ") * " + b.in(this, X_INPUT)
-				+ ", 0.5 * " + b.par(this, YPOS_PARAM) + " + (" + b.par(this, YAMT_PARAM) + " + " + b.in(this, YAMT_INPUT) + ") * " + b.in(this, Y_INPUT) + ")";
+			return "p - vec2(0.5 * (" + b.par(this, XPOS_PARAM) + " + " + b.in(this, XPOS_INPUT) + ") + (" + b.par(this, XAMT_PARAM) + " + " + b.in(this, XAMT_INPUT) + ") * " + b.in(this, X_INPUT)
+				+ ", 0.5 * (" + b.par(this, YPOS_PARAM) + " + " + b.in(this, YPOS_INPUT) + ") + (" + b.par(this, YAMT_PARAM) + " + " + b.in(this, YAMT_INPUT) + ") * " + b.in(this, Y_INPUT) + ")";
 		});
 		std::string inside = b.shared(this, "in", "float", [&]() {
 			return "max(" + b.par(this, WRAP_PARAM) + ", step(0.0, " + q + ".x) * step(" + q + ".x, 1.0) * step(0.0, " + q + ".y) * step(" + q + ".y, 1.0))";
@@ -74,9 +76,11 @@ struct WarpWidget : TheiaWidget {
 		smallKnob(col(3, 4), 26.f, Warp::YPOS_PARAM, "Y POS");
 		in(col(0, 4), 42.f, Warp::XAMT_INPUT, "");
 		in(col(1, 4), 42.f, Warp::YAMT_INPUT, "");
-		sw2(col(2, 4) + 6.35f, 42.f, Warp::WRAP_PARAM, "WRAP");
+		in(col(2, 4), 42.f, Warp::XPOS_INPUT, "");
+		in(col(3, 4), 42.f, Warp::YPOS_INPUT, "");
 		in(col(0, 3), 62.f, Warp::X_INPUT, "X WARP");
 		in(col(1, 3), 62.f, Warp::Y_INPUT, "Y WARP");
+		sw2(col(2, 3), 62.f, Warp::WRAP_PARAM, "WRAP");
 		divider(71.f);
 		in(col(0, 3), 84.f, Warp::R_INPUT, "R IN");
 		in(col(1, 3), 84.f, Warp::G_INPUT, "G IN");
@@ -93,7 +97,7 @@ Model* modelWarp = createModel<Warp, WarpWidget>("Warp");
 
 struct Mirror : TheiaModule {
 	enum ParamId { MODE_PARAM, SEGMENTS_PARAM, SPIN_PARAM, PARAMS_LEN };
-	enum InputId { R_INPUT, G_INPUT, B_INPUT, SEGMENTS_INPUT, SPIN_INPUT, INPUTS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, SEGMENTS_INPUT, SPIN_INPUT, MODE_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -108,6 +112,7 @@ struct Mirror : TheiaModule {
 		configInput(B_INPUT, "Blue");
 		configInput(SEGMENTS_INPUT, "Segments");
 		configInput(SPIN_INPUT, "Spin (5 V = full turn)");
+		configInput(MODE_INPUT, "Mode (CV, 5 V spans all four)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -124,7 +129,7 @@ struct Mirror : TheiaModule {
 			return "0.0";
 		std::string f = b.func(this, src);
 		std::string q = b.shared(this, "q", "vec2", [&]() {
-			std::string m = b.par(this, MODE_PARAM);
+			std::string m = b.uni([this]() { return clamp(std::round(params[MODE_PARAM].getValue() + 0.6f * cvVoltage(MODE_INPUT)), 0.f, 3.f); });
 			std::string seg = b.tmp("clamp(floor(" + b.par(this, SEGMENTS_PARAM) + " + 14.0 * " + b.in(this, SEGMENTS_INPUT) + " + 0.5), 2.0, 32.0)");
 			std::string spin = b.tmp("6.2831853 * (" + b.par(this, SPIN_PARAM) + " + " + b.in(this, SPIN_INPUT) + ")");
 			std::string t = b.tmp("p", "vec2");
@@ -152,9 +157,8 @@ struct MirrorWidget : TheiaWidget {
 		smallKnob(col(2, 3), 26.f, Mirror::SPIN_PARAM, "SPIN");
 		in(col(1, 3), 42.f, Mirror::SEGMENTS_INPUT, "");
 		in(col(2, 3), 42.f, Mirror::SPIN_INPUT, "");
-		label(col(0, 3), 39.f, "L-R  T-B", 5.5f, COL_DIM);
-		label(col(0, 3), 42.f, "4-WAY", 5.5f, COL_DIM);
-		label(col(0, 3), 45.f, "KALEIDO", 5.5f, COL_DIM);
+		in(col(0, 3), 42.f, Mirror::MODE_INPUT, "");
+		label(col(0, 1), 51.f, "L-R  T-B  4-WAY  KALEIDO", 5.5f, COL_DIM);
 		divider(56.f);
 		in(col(0, 3), 72.f, Mirror::R_INPUT, "R IN");
 		in(col(1, 3), 72.f, Mirror::G_INPUT, "G IN");
@@ -171,7 +175,7 @@ Model* modelMirror = createModel<Mirror, MirrorWidget>("Mirror");
 
 struct Palette : TheiaModule {
 	enum ParamId { HUE_PARAM, LEVEL_PARAM = HUE_PARAM + 4, SAT_PARAM = LEVEL_PARAM + 4, SHIFT_PARAM, SMOOTH_PARAM, PARAMS_LEN };
-	enum InputId { IN_INPUT, SHIFT_INPUT, INPUTS_LEN };
+	enum InputId { IN_INPUT, SHIFT_INPUT, HUE_INPUT, LEVEL_INPUT = HUE_INPUT + 4, SAT_INPUT = LEVEL_INPUT + 4, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -187,7 +191,12 @@ struct Palette : TheiaModule {
 		configParam(SHIFT_PARAM, 0.f, 1.f, 0.f, "Slide the signal through the colours (wraps around)");
 		configSwitch(SMOOTH_PARAM, 0.f, 1.f, 1.f, "Between colours", {"Hard steps", "Smooth blend"});
 		configInput(IN_INPUT, "Signal to colour");
-		configInput(SHIFT_INPUT, "Shift");
+		configInput(SHIFT_INPUT, "Shift (5 V = once through all the colours)");
+		for (int i = 0; i < 4; i++) {
+			configInput(HUE_INPUT + i, string::f("Colour %d hue (5 V = full turn)", i + 1));
+			configInput(LEVEL_INPUT + i, string::f("Colour %d brightness", i + 1));
+		}
+		configInput(SAT_INPUT, "Saturation");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -198,8 +207,9 @@ struct Palette : TheiaModule {
 	std::string emit(Builder& b, int o) override {
 		std::string c = b.shared(this, "c", "vec3", [&]() {
 			std::string col[4];
+			std::string sat = b.tmp("clamp(" + b.par(this, SAT_PARAM) + " + " + b.in(this, SAT_INPUT) + ", 0.0, 1.0)");
 			for (int i = 0; i < 4; i++)
-				col[i] = b.tmp("hsv2rgb(vec3(" + b.par(this, HUE_PARAM + i) + ", " + b.par(this, SAT_PARAM) + ", " + b.par(this, LEVEL_PARAM + i) + "))", "vec3");
+				col[i] = b.tmp("hsv2rgb(vec3(fract(" + b.par(this, HUE_PARAM + i) + " + " + b.in(this, HUE_INPUT + i) + "), " + sat + ", clamp(" + b.par(this, LEVEL_PARAM + i) + " + " + b.in(this, LEVEL_INPUT + i) + ", 0.0, 1.0)))", "vec3");
 			// four colours a quarter apart around a loop: black-to-white runs 1, 2, 3, 4 and back to 1
 			std::string x = b.tmp("4.0 * fract(clamp(" + b.in(this, IN_INPUT) + ", 0.0, 1.0) * 0.9999 + " + b.par(this, SHIFT_PARAM) + " + " + b.in(this, SHIFT_INPUT) + ")");
 			std::string a = b.tmp("vec3(0.0)", "vec3"), n = b.tmp("vec3(0.0)", "vec3");
@@ -217,22 +227,27 @@ struct Palette : TheiaModule {
 struct PaletteWidget : TheiaWidget {
 	PaletteWidget(Palette* module) {
 		begin(module, 10, "PALETTE", ACC_COL);
-		label(4.f, 26.f, "HUE", 6.f, COL_DIM);
-		label(4.f, 42.f, "LVL", 6.f, COL_DIM);
+		// each knob has its CV jack directly below
+		label(4.f, 23.f, "HUE", 6.f, COL_DIM);
+		label(4.f, 45.f, "LVL", 6.f, COL_DIM);
 		for (int i = 0; i < 4; i++) {
 			float x = 8.f + (W - 10.f) * (i + 0.5f) / 4.f;
-			smallKnob(x, 26.f, Palette::HUE_PARAM + i, string::f("%d", i + 1));
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, 42.f)), module, Palette::LEVEL_PARAM + i));
+			smallKnob(x, 23.f, Palette::HUE_PARAM + i, string::f("%d", i + 1));
+			in(x, 33.5f, Palette::HUE_INPUT + i, "");
+			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(x, 45.f)), module, Palette::LEVEL_PARAM + i));
+			in(x, 55.5f, Palette::LEVEL_INPUT + i, "");
 		}
-		smallKnob(col(0, 4), 62.f, Palette::SAT_PARAM, "SAT");
-		smallKnob(col(1, 4), 62.f, Palette::SHIFT_PARAM, "SHIFT");
-		in(col(2, 4), 62.f, Palette::SHIFT_INPUT, "CV");
-		sw2(col(3, 4), 62.f, Palette::SMOOTH_PARAM, "SMOOTH");
-		divider(72.f);
-		in(col(0, 4), 96.f, Palette::IN_INPUT, "IN");
-		out(col(1, 4), 96.f, Palette::R_OUTPUT, "R");
-		out(col(2, 4), 96.f, Palette::G_OUTPUT, "G");
-		out(col(3, 4), 96.f, Palette::B_OUTPUT, "B");
+		divider(62.f);
+		smallKnob(colM(0, 5), 73.f, Palette::SAT_PARAM, "SAT");
+		in(colM(1, 5), 73.f, Palette::SAT_INPUT, "CV");
+		smallKnob(colM(2, 5), 73.f, Palette::SHIFT_PARAM, "SHIFT");
+		in(colM(3, 5), 73.f, Palette::SHIFT_INPUT, "CV");
+		sw2(colM(4, 5), 73.f, Palette::SMOOTH_PARAM, "SMOOTH");
+		divider(83.f);
+		in(col(0, 4), 100.f, Palette::IN_INPUT, "IN");
+		out(col(1, 4), 100.f, Palette::R_OUTPUT, "R");
+		out(col(2, 4), 100.f, Palette::G_OUTPUT, "G");
+		out(col(3, 4), 100.f, Palette::B_OUTPUT, "B");
 	}
 };
 
@@ -242,7 +257,7 @@ Model* modelPalette = createModel<Palette, PaletteWidget>("Palette");
 
 struct Switcher : TheiaModule {
 	enum ParamId { SEL_PARAM, LENGTH_PARAM, FADE_PARAM, PARAMS_LEN };
-	enum InputId { SCENE_INPUT, CLOCK_INPUT = SCENE_INPUT + 12, RESET_INPUT, SEL_INPUT, INPUTS_LEN };
+	enum InputId { SCENE_INPUT, CLOCK_INPUT = SCENE_INPUT + 12, RESET_INPUT, SEL_INPUT, FADE_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
 	enum LightId { SCENE_LIGHT, LIGHTS_LEN = SCENE_LIGHT + 4 };
 
@@ -266,6 +281,7 @@ struct Switcher : TheiaModule {
 		configInput(CLOCK_INPUT, "Clock: each pulse moves to the next scene (CV)");
 		configInput(RESET_INPUT, "Reset to the scene set by the knob (CV)");
 		configInput(SEL_INPUT, "Scene select (CV, 5 V spans all four, added to the knob)");
+		configInput(FADE_INPUT, "Crossfade time (CV)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -289,7 +305,7 @@ struct Switcher : TheiaModule {
 		int len = 2 + clamp((int) std::round(params[LENGTH_PARAM].getValue()), 0, 2);
 		int sel = (int) std::round(params[SEL_PARAM].getValue()) + (int) std::floor(clamp(cvVoltage(SEL_INPUT), 0.f, 4.99f) * 0.8f);
 		int target = ((count.load(std::memory_order_relaxed) + sel) % len + len) % len;
-		float fade = params[FADE_PARAM].getValue();
+		float fade = clamp(params[FADE_PARAM].getValue() + 0.2f * cvVoltage(FADE_INPUT), 0.f, 1.f);
 		float secs = 4.f * fade * fade;
 		float dt = (last >= 0 && fi.frame > last) ? float(fi.frame - last) / (float) fi.fps : 0.f;
 		last = fi.frame;
@@ -318,12 +334,13 @@ struct Switcher : TheiaModule {
 struct SwitcherWidget : TheiaWidget {
 	SwitcherWidget(Switcher* module) {
 		begin(module, 12, "SWITCHER", ACC_COL);
-		smallKnob(col(0, 3), 26.f, Switcher::SEL_PARAM, "SCENE");
-		smallKnob(col(1, 3), 26.f, Switcher::LENGTH_PARAM, "LENGTH");
-		smallKnob(col(2, 3), 26.f, Switcher::FADE_PARAM, "FADE");
-		in(col(0, 3), 43.f, Switcher::SEL_INPUT, "SEL CV");
-		in(col(1, 3), 43.f, Switcher::CLOCK_INPUT, "CLOCK");
-		in(col(2, 3), 43.f, Switcher::RESET_INPUT, "RESET");
+		smallKnob(col(0, 4), 26.f, Switcher::SEL_PARAM, "SCENE");
+		smallKnob(col(1, 4), 26.f, Switcher::LENGTH_PARAM, "LENGTH");
+		smallKnob(col(3, 4), 26.f, Switcher::FADE_PARAM, "FADE");
+		in(col(0, 4), 43.f, Switcher::SEL_INPUT, "SEL CV");
+		in(col(1, 4), 43.f, Switcher::CLOCK_INPUT, "CLOCK");
+		in(col(2, 4), 43.f, Switcher::RESET_INPUT, "RESET");
+		in(col(3, 4), 43.f, Switcher::FADE_INPUT, "FADE CV");
 		divider(51.f);
 		static const char* chn[3] = {"R", "G", "B"};
 		const float xs[3] = {15.f, 26.5f, 38.f};
@@ -347,7 +364,7 @@ Model* modelSwitcher = createModel<Switcher, SwitcherWidget>("Switcher");
 
 struct Vector : TheiaModule {
 	enum ParamId { GAIN_PARAM, THICK_PARAM, RANGE_PARAM, PARAMS_LEN };
-	enum InputId { X_INPUT, Y_INPUT, GAIN_INPUT, INPUTS_LEN };
+	enum InputId { X_INPUT, Y_INPUT, GAIN_INPUT, THICK_INPUT, INPUTS_LEN };
 	enum OutputId { LINE_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -359,6 +376,7 @@ struct Vector : TheiaModule {
 		configInput(X_INPUT, "Horizontal: audio, CV or video");
 		configInput(Y_INPUT, "Vertical: audio, CV or video");
 		configInput(GAIN_INPUT, "Size");
+		configInput(THICK_INPUT, "Line thickness");
 		configOutput(LINE_OUTPUT, "Figure");
 		initTaps();
 	}
@@ -381,7 +399,7 @@ struct Vector : TheiaModule {
 		s += "      " + d + " = min(" + d + ", length(va - vb * vh));\n    }\n";
 		s += string::f("    vp%d = vv;\n  }\n", id);
 		b.raw(s);
-		std::string tk = b.tmp("clamp(" + b.par(this, THICK_PARAM) + ", 0.0, 1.0)");
+		std::string tk = b.tmp("clamp(" + b.par(this, THICK_PARAM) + " + " + b.in(this, THICK_INPUT) + ", 0.0, 1.0)");
 		std::string th = "(0.002 + 0.03 * " + tk + " * " + tk + ")";
 		return "1.0 - smoothstep(" + th + ", " + th + " * 1.8, " + d + ")";
 	}
@@ -393,11 +411,12 @@ struct VectorWidget : TheiaWidget {
 		smallKnob(col(0, 2), 26.f, Vector::GAIN_PARAM, "SIZE");
 		smallKnob(col(1, 2), 26.f, Vector::THICK_PARAM, "THK");
 		in(col(0, 2), 42.f, Vector::GAIN_INPUT, "");
-		sw2(col(1, 2), 44.f, Vector::RANGE_PARAM, "+/-5");
-		label(col(1, 2), 50.f, "0-5", 6.f, COL_DIM);
-		in(col(0, 2), 66.f, Vector::X_INPUT, "X");
-		in(col(1, 2), 66.f, Vector::Y_INPUT, "Y");
-		divider(78.f);
+		in(col(1, 2), 42.f, Vector::THICK_INPUT, "");
+		sw2(col(0, 1), 57.f, Vector::RANGE_PARAM, "+/-5");
+		label(col(0, 1), 63.f, "0-5", 6.f, COL_DIM);
+		in(col(0, 2), 75.f, Vector::X_INPUT, "X");
+		in(col(1, 2), 75.f, Vector::Y_INPUT, "Y");
+		divider(84.f);
 		out(col(0, 1), 100.f, Vector::LINE_OUTPUT, "OUT");
 	}
 };
@@ -408,7 +427,7 @@ Model* modelVector = createModel<Vector, VectorWidget>("Vector");
 
 struct Pattern : TheiaModule {
 	enum ParamId { PATTERN_PARAM, SIZE_PARAM, PARAMS_LEN };
-	enum InputId { SIZE_INPUT, INPUTS_LEN };
+	enum InputId { SIZE_INPUT, PATTERN_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -417,6 +436,7 @@ struct Pattern : TheiaModule {
 		configSwitch(PATTERN_PARAM, 0.f, 4.f, 0.f, "Pattern", {"Colour bars", "Grey steps", "Grid with circle and centre cross", "Checkerboard", "Ramps (red across, green down, blue diagonal)"});
 		configParam(SIZE_PARAM, 0.f, 1.f, 0.3f, "Size of the grid and checkerboard squares");
 		configInput(SIZE_INPUT, "Size");
+		configInput(PATTERN_INPUT, "Pattern (CV, 5 V spans all five)");
 		configOutput(R_OUTPUT, "Red");
 		configOutput(G_OUTPUT, "Green");
 		configOutput(B_OUTPUT, "Blue");
@@ -426,7 +446,7 @@ struct Pattern : TheiaModule {
 
 	std::string emit(Builder& b, int o) override {
 		std::string c = b.shared(this, "c", "vec3", [&]() {
-			std::string m = b.par(this, PATTERN_PARAM);
+			std::string m = b.uni([this]() { return clamp(std::round(params[PATTERN_PARAM].getValue() + 0.8f * cvVoltage(PATTERN_INPUT)), 0.f, 4.f); });
 			std::string sz = b.tmp("clamp(" + b.par(this, SIZE_PARAM) + " + " + b.in(this, SIZE_INPUT) + ", 0.0, 1.0)");
 			std::string t = b.tmp("vec3(0.0)", "vec3");
 			b.raw("  if (" + m + " < 0.5) {\n"
@@ -459,7 +479,8 @@ struct Pattern : TheiaModule {
 struct PatternWidget : TheiaWidget {
 	PatternWidget(Pattern* module) {
 		begin(module, 6, "PATTERN", ACC_GEN);
-		knob(col(0, 1), 27.f, Pattern::PATTERN_PARAM, "PATTERN");
+		knob(col(0, 2), 27.f, Pattern::PATTERN_PARAM, "PATTERN");
+		in(col(1, 2), 27.f, Pattern::PATTERN_INPUT, "CV", BIG_DY);
 		label(col(0, 1), 36.5f, "BARS  STEPS  GRID", 5.5f, COL_DIM);
 		label(col(0, 1), 39.5f, "CHECK  RAMPS", 5.5f, COL_DIM);
 		smallKnob(col(0, 2), 54.f, Pattern::SIZE_PARAM, "SIZE");
@@ -477,7 +498,7 @@ Model* modelPattern = createModel<Pattern, PatternWidget>("Pattern");
 
 struct Scanner : TheiaModule {
 	enum ParamId { X_PARAM, Y_PARAM, SIZE_PARAM, ANGLE_PARAM, SHAPE_PARAM, FREQ_PARAM, PARAMS_LEN };
-	enum InputId { IN_INPUT, X_INPUT, Y_INPUT, VOCT_INPUT, INPUTS_LEN };
+	enum InputId { IN_INPUT, X_INPUT, Y_INPUT, VOCT_INPUT, SIZE_INPUT, ANGLE_INPUT, INPUTS_LEN };
 	enum OutputId { AUDIO_OUTPUT, PATH_OUTPUT, OUTPUTS_LEN };
 	enum { THEIA_ENUMS_END };
 
@@ -496,6 +517,8 @@ struct Scanner : TheiaModule {
 		configInput(X_INPUT, "Path centre X");
 		configInput(Y_INPUT, "Path centre Y");
 		configInput(VOCT_INPUT, "1 V/oct (CV)");
+		configInput(SIZE_INPUT, "Path size");
+		configInput(ANGLE_INPUT, "Path angle (5 V = full turn)");
 		configOutput(AUDIO_OUTPUT, "Audio: the brightness along the path, played as one cycle of a wave");
 		configOutput(PATH_OUTPUT, "The path as a line, to overlay on the picture");
 		initTaps();
@@ -506,8 +529,9 @@ struct Scanner : TheiaModule {
 		std::string c = b.shared(this, "c", "vec2", [&]() {
 			return "0.5 + 0.5 * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + ")";
 		});
-		std::string ang = b.shared(this, "a", "float", [&]() { return "6.2831853 * " + b.par(this, ANGLE_PARAM); });
-		std::string sz = b.par(this, SIZE_PARAM), sh = b.par(this, SHAPE_PARAM);
+		std::string ang = b.shared(this, "a", "float", [&]() { return "6.2831853 * (" + b.par(this, ANGLE_PARAM) + " + " + b.in(this, ANGLE_INPUT) + ")"; });
+		std::string sz = b.shared(this, "sz", "float", [&]() { return "max(" + b.par(this, SIZE_PARAM) + " + " + b.in(this, SIZE_INPUT) + ", 0.0)"; });
+		std::string sh = b.par(this, SHAPE_PARAM);
 		// in units of picture height, then squeezed back so circles are round
 		return "(" + c + " + " + sz + " * mix((" + t + " - 0.5) * vec2(cos(" + ang + "), sin(" + ang + ")), 0.5 * vec2(cos(6.2831853 * " + t + " + " + ang + "), sin(6.2831853 * " + t + " + " + ang + ")), " + sh + ") / vec2(" + ASPECT_RATIO + ", 1.0))";
 	}
@@ -561,16 +585,18 @@ struct Scanner : TheiaModule {
 struct ScannerWidget : TheiaWidget {
 	ScannerWidget(Scanner* module) {
 		begin(module, 8, "SCANNER", ACC_SYS);
-		smallKnob(col(0, 3), 26.f, Scanner::X_PARAM, "X");
-		smallKnob(col(1, 3), 26.f, Scanner::Y_PARAM, "Y");
-		smallKnob(col(2, 3), 26.f, Scanner::SIZE_PARAM, "SIZE");
-		in(col(0, 3), 42.f, Scanner::X_INPUT, "");
-		in(col(1, 3), 42.f, Scanner::Y_INPUT, "");
-		sw2(col(2, 3), 43.f, Scanner::SHAPE_PARAM, "CIRCLE");
-		label(col(2, 3), 49.f, "LINE", 6.f, COL_DIM);
-		smallKnob(col(0, 3), 62.f, Scanner::ANGLE_PARAM, "ANGLE");
-		smallKnob(col(1, 3), 62.f, Scanner::FREQ_PARAM, "PITCH");
-		in(col(2, 3), 62.f, Scanner::VOCT_INPUT, "V/OCT");
+		smallKnob(colM(0, 4), 26.f, Scanner::X_PARAM, "X");
+		smallKnob(colM(1, 4), 26.f, Scanner::Y_PARAM, "Y");
+		smallKnob(colM(2, 4), 26.f, Scanner::SIZE_PARAM, "SIZE");
+		smallKnob(colM(3, 4), 26.f, Scanner::ANGLE_PARAM, "ANGLE");
+		in(colM(0, 4), 42.f, Scanner::X_INPUT, "");
+		in(colM(1, 4), 42.f, Scanner::Y_INPUT, "");
+		in(colM(2, 4), 42.f, Scanner::SIZE_INPUT, "");
+		in(colM(3, 4), 42.f, Scanner::ANGLE_INPUT, "");
+		sw2(col(0, 3), 60.f, Scanner::SHAPE_PARAM, "CIRCLE");
+		label(col(0, 3), 66.f, "LINE", 6.f, COL_DIM);
+		smallKnob(col(1, 3), 60.f, Scanner::FREQ_PARAM, "PITCH");
+		in(col(2, 3), 60.f, Scanner::VOCT_INPUT, "V/OCT");
 		divider(72.f);
 		in(col(0, 3), 96.f, Scanner::IN_INPUT, "IN");
 		out(col(1, 3), 96.f, Scanner::AUDIO_OUTPUT, "AUDIO");

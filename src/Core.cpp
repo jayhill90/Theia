@@ -12,6 +12,10 @@ const std::vector<VideoFormat>& formats() {
 		{"4:3 1440x1080 60", 1440, 1080, 60.0},
 		{"Square 1080 60", 1080, 1080, 60.0},
 		{"Vertical 1080x1920 60", 1080, 1920, 60.0},
+		// saved patches store the position in this list: only ever add to the end
+		{"1440p 60", 2560, 1440, 60.0},
+		{"4K 30", 3840, 2160, 30.0},
+		{"4K 60", 3840, 2160, 60.0},
 	};
 	return f;
 }
@@ -159,7 +163,7 @@ bool Builder::isConnected(TheiaModule* m, int inputId) const {
 
 bool Builder::isVideo(TheiaModule* m, int inputId) const {
 	Source s = graph->source(m, inputId);
-	return s.module && dynamic_cast<TheiaModule*>(s.module);
+	return videoSource(s) != NULL;
 }
 
 std::string Builder::tmp(const std::string& expr, const std::string& type) {
@@ -243,7 +247,7 @@ std::string Builder::in(TheiaModule* m, int inputId, const std::string& dflt) {
 	Source s = graph->source(m, inputId);
 	if (!s.module)
 		return dflt;
-	if (TheiaModule* t = dynamic_cast<TheiaModule*>(s.module))
+	if (TheiaModule* t = videoSource(s))
 		return out(t, s.outputId);
 	// Ordinary Rack signal: one row of the CV texture.
 	int row = -1;

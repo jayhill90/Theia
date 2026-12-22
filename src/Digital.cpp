@@ -395,6 +395,11 @@ struct Store : TheiaModule {
 		initTaps();
 	}
 
+	float pixelScale = 1.f;
+	void frame(const FrameInfo& fi) override {
+		pixelScale = fi.pixelScale;
+	}
+
 	bool hasBuffer() override {
 		return true;
 	}
@@ -429,7 +434,9 @@ struct Store : TheiaModule {
 			std::string s = b.sampler([this]() { return bufferTex; });
 			std::string m = b.tmp("clamp(" + b.par(this, MOSAIC_PARAM) + " + " + b.in(this, MOSAIC_INPUT) + ", 0.0, 1.0)");
 			// block size 1..96 px
-			std::string cells = b.tmp("uRes / (1.0 + 95.0 * " + m + " * " + m + ")", "vec2");
+			std::string px = b.uni([this]() { return pixelScale; });
+			// at zero mosaic every pixel is its own block, whatever the format
+			std::string cells = b.tmp("uRes / max((1.0 + 95.0 * " + m + " * " + m + ") * mix(1.0, " + px + ", step(0.0001, " + m + ")), 1.0)", "vec2");
 			std::string q = b.tmp("(floor(p * " + cells + ") + 0.5) / " + cells, "vec2");
 			return "texture2D(" + s + ", vec2(" + q + ".x, 1.0 - " + q + ".y)).rgb";
 		});
