@@ -6,7 +6,7 @@ The name comes from Greek mythology: Theia is the Titaness associated with sight
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and twenty-two example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and twenty-four example patches you can open in Rack.
 
 ## Examples
 
@@ -92,6 +92,8 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 | [Vector](docs/manual.md#vector) | Draws two audio, CV or video signals against each other (Lissajous figures). |
 | [Pattern](docs/manual.md#pattern) | Test patterns: colour bars, grey steps, grid, checkerboard, ramps. |
 | [Power](docs/manual.md#power) | Switches the picture on and off with a gate or trigger (cut, fade, line by line, scattered lines, old TV), with CV over each colour and monochrome. |
+| [Perspective](docs/manual.md#perspective) | Puts a picture or a grid on surfaces in 3D space (card, floor, corridor, tunnel, cube, ball), with relief, distance fog, and depth, position and mask outputs. |
+| [Envelopes](docs/manual.md#envelopes) | Five ADSR envelope generators with gate, trigger and loop modes. One gate can fire all five. |
 | [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
 | [Scanner](docs/manual.md#scanner) | Reads the picture along a line or circle and plays it as a pitched audio wave. |
 

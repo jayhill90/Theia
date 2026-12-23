@@ -1,7 +1,7 @@
 {
   "slug": "Theia",
   "name": "Theia",
-  "version": "2.3.6",
+  "version": "2.3.7",
   "license": "GPL-3.0-or-later",
   "brand": "Theia",
   "author": "Jay Hill",
@@ -502,6 +502,23 @@
         "Visual",
         "Effect",
         "Voltage-controlled amplifier"
+      ]
+    },
+    {
+      "slug": "Perspective",
+      "name": "Perspective",
+      "description": "Puts a picture or a grid on surfaces in 3D space (card, floor, corridor, tunnel, cube, ball), with relief, distance fog and depth outputs",
+      "tags": [
+        "Visual",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Envelopes",
+      "name": "Envelopes",
+      "description": "Five ADSR envelope generators with gate, trigger and loop modes, for driving pictures or sound",
+      "tags": [
+        "Envelope generator"
       ]
     }
   ]

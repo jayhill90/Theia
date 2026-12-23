@@ -59,3 +59,5 @@ extern Model* modelScanner;
 extern Model* modelDelay;
 extern Model* modelTitles;
 extern Model* modelPower;
+extern Model* modelPerspective;
+extern Model* modelEnvelopes;

@@ -196,6 +196,14 @@ struct TheiaModule : engine::Module {
 	virtual std::string emitBuffer(Builder& b) {
 		return "vec3(0.0)";
 	}
+	/** GLSL float for the buffer's alpha channel, a fourth value the module can keep. */
+	virtual std::string emitBufferAlpha(Builder& b) {
+		return "1.0";
+	}
+	/** Keep smaller copies of the buffer, for modules that show it shrunk or at an angle. */
+	virtual bool bufferMipmaps() {
+		return false;
+	}
 	unsigned bufferTex = 0;
 
 	/** Modules that need the last few frames of their input return how many (at most HIST_COLS * HIST_ROWS).
@@ -313,7 +321,7 @@ struct Builder {
 	/** Shader that evaluates the given signals along the frame diagonal: one column per signal, PROBE_N rows. */
 	std::string probeFragment(const std::vector<std::string>& exprs);
 	/** Shader that redraws a module's own picture buffer. */
-	std::string bufferFragment(const std::string& rgb);
+	std::string bufferFragment(const std::string& rgb, const std::string& alpha = "1.0");
 };
 
 /** Free-running / synced oscillator phase bookkeeping, in double precision on the CPU. */

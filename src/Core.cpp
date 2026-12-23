@@ -290,13 +290,13 @@ std::string Builder::fragment(const std::string& r, const std::string& g, const 
 	return s;
 }
 
-std::string Builder::bufferFragment(const std::string& rgb) {
+std::string Builder::bufferFragment(const std::string& rgb, const std::string& alpha) {
 	std::string s = PRELUDE;
 	s += uniformDecl;
 	s += funcDecl;
 	s += "void main() {\n  vec2 p = vec2(vUv.x, 1.0 - vUv.y);\n";
 	s += scopes.front().code;
-	s += "  gl_FragColor = vec4(clamp(" + rgb + ", 0.0, 1.0), 1.0);\n}\n";
+	s += "  gl_FragColor = vec4(clamp(" + rgb + ", 0.0, 1.0), clamp(" + alpha + ", 0.0, 1.0));\n}\n";
 	return s;
 }
 

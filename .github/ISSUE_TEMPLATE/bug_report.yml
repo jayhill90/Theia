@@ -127,6 +127,8 @@ body:
         - Pattern
         - Titles
         - Power
+        - Perspective
+        - Envelopes
         - Scanner
         - Not sure / the whole plugin
     validations:

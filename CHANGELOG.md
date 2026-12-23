@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.7
+
+Saved patches from earlier versions open unchanged.
+
+- New module, Perspective: puts a picture or a grid on a card, a floor, a corridor, a tunnel, a cube or a ball in 3D space. It has relief, distance fog and movement, and puts out depth, position and mask signals.
+- New module, Envelopes: five envelope generators with gate, trigger and loop modes. One gate can fire all five.
+
 ## 2.3.6
 
 Saved patches from earlier versions open unchanged.

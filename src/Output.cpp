@@ -1,3 +1,4 @@
+#include <cstring>
 #include "Theia.hpp"
 #include "Widgets.hpp"
 #include "Recorder.hpp"
@@ -412,6 +413,18 @@ struct Renderer {
 			for (int i = 0; i < 2; i++) {
 				makeTexture(t.tex[i], w, h, GL_REPEAT, hi);
 				clearTexture(t.tex[i]);
+				if (t.module->bufferMipmaps()) {
+					glBindTexture(GL_TEXTURE_2D, t.tex[i]);
+					glGenerateMipmap(GL_TEXTURE_2D);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+					const char* card = (const char*) glGetString(GL_RENDERER);
+					bool software = card && std::strstr(card, "llvmpipe"); // far too slow without a graphics card
+					if (!software && glewIsSupported("GL_EXT_texture_filter_anisotropic")) {
+						GLfloat most = 1.f;
+						glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &most);
+						glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(most, 8.f));
+					}
+				}
 			}
 		}
 		t.w = w;
@@ -496,6 +509,7 @@ struct Renderer {
 				bb.scanSteps = scanSteps();
 				bb.cvSlots = cvSlots;
 				std::string rgb = m->emitBuffer(bb);
+				std::string alpha = m->emitBufferAlpha(bb);
 				BufferTarget& t = buffers[m->id];
 				t.module = m;
 				if (t.hist != hist) {
@@ -503,7 +517,7 @@ struct Renderer {
 					t.hist = hist;
 					t.w = 0;
 				}
-				if (t.pass.build(bb.bufferFragment(rgb), bb, "buffer")) {
+				if (t.pass.build(bb.bufferFragment(rgb, alpha), bb, "buffer")) {
 					t.live = true;
 					ensureBuffer(t);
 					cvSlots = bb.cvSlots;
@@ -716,6 +730,11 @@ struct Renderer {
 				glViewport(0, 0, w, h);
 				bindPass(t.pass, tex[cur]);
 				drawQuad(1.f, 1.f);
+				if (t.module->bufferMipmaps()) {
+					glActiveTexture(GL_TEXTURE0);
+					glBindTexture(GL_TEXTURE_2D, t.tex[bn]);
+					glGenerateMipmap(GL_TEXTURE_2D);
+				}
 				t.cur = bn;
 			}
 			// Swap them all only after every pass has run, so they all saw the same previous state.

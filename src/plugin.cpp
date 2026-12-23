@@ -58,4 +58,6 @@ void init(Plugin* p) {
 	p->addModel(modelDelay);
 	p->addModel(modelTitles);
 	p->addModel(modelPower);
+	p->addModel(modelPerspective);
+	p->addModel(modelEnvelopes);
 }

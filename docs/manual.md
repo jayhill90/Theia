@@ -1,6 +1,6 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-two patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-four patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
@@ -10,9 +10,9 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
   - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Switcher](#switcher), [Keyer](#keyer)
   - Shaping: [Scale](#scale), [Nonlinear](#nonlinear), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
   - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Power](#power), [Component](#component)
-  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Warp](#warp), [Mirror](#mirror), [Delay](#delay), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
+  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Warp](#warp), [Mirror](#mirror), [Delay](#delay), [Perspective](#perspective), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
-  - Sound and picture: [Scanner](#scanner), [Spectrum](#spectrum)
+  - Sound and picture: [Scanner](#scanner), [Envelopes](#envelopes), [Spectrum](#spectrum)
 - [Patches](#patches)
 - [Making a patch follow your music](#making-a-patch-follow-your-music)
 - [If something looks wrong](#if-something-looks-wrong)
@@ -29,7 +29,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 
 **Output runs everything.** The picture is computed on the graphics card by the Output module. A patch with no Output module does nothing, and its cables stay dark.
 
-**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade, Power's gate and time) respond to CV only, not to video signals.
+**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade, Power's gate and time, Perspective's MOVE) respond to CV only, not to video signals.
 
 **Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
 
@@ -1010,6 +1010,42 @@ Tips
 
 <br clear="right">
 
+#### Perspective
+
+<img src="modules/Perspective.png" alt="Perspective panel" height="380" align="right">
+
+Puts a picture on surfaces in 3D space: a card you can tilt, a floor running to the horizon, a corridor, a tunnel, a cube or a ball. With nothing patched it draws its own grid. It also puts out depth and position signals, so you can build other patterns in the same perspective.
+
+Controls
+- **SCENE**: Card, Floor, Floor and ceiling, Corridor, Tunnel, Cube or Ball. The readout shows the name.
+- **TILT, TURN, ROLL**: rotate the card, cube or ball. In the other scenes they turn the viewer's head.
+- **ZOOM**: moves closer or further away. In the floor, corridor and tunnel scenes it works like a zoom lens.
+- **EDGES**: what lies outside the picture. From bottom to top: black, mirrored copies, repeated copies. Black with movement brings the picture round again every four lengths.
+- **SIZE**: the size of the picture on the surface. On the tunnel and ball it moves in steps, so that a whole number of pictures fits around.
+- **MOVE**: travels forwards or backwards through the scene. It spins the cube and ball, and scrolls the picture on the card.
+- **FOG**: how much the picture darkens with distance.
+- **RELIEF**: raises the bright parts of the picture off the surface. Card, Floor, and Floor and ceiling only.
+
+Inputs
+- A CV jack under each knob except SCENE. MOVE responds to CV only; the others also take video. TILT covers 90 degrees over 0 to 5 V, TURN and ROLL 180 degrees.
+- **R IN, G IN, B IN**: the picture. With only R IN patched it is monochrome.
+- **HEIGHT**: raises the surface by this signal instead of the picture's brightness. RELIEF sets how far.
+
+Outputs
+- **R, G, B**: the scene.
+- **X, Y**: ramps across and down each copy of the picture, following the surface.
+- **DEPTH**: white near the viewer, black far away.
+- **MASK**: white where there is a surface, black elsewhere.
+
+Tips
+- Patch X and Y into the H and V inputs of a module such as Shapes to draw its shape in perspective.
+- DEPTH into Palette's IN colours the scene by distance. DEPTH into Delay's TIME IN makes far parts lag behind near ones.
+- Use MASK as the key in Keyer to put the cube or ball over another picture.
+- The picture arrives one frame late, so you can patch Output's THRU jacks or this module's own outputs back into its inputs for a room of screens within screens.
+- RELIEF needs much more GPU time than the rest of the module. At 0 with nothing in its jack it costs nothing.
+
+<br clear="right">
+
 #### Rotate
 
 <img src="modules/Rotate.png" alt="Rotate panel" height="380" align="right">
@@ -1207,6 +1243,36 @@ Tips
 - Move the path over a busy picture with two LFOs and the tone shifts with what it crosses.
 - The wave has 64 points and is refreshed once per video frame, so the sound is deliberately rough.
 - It needs an Output module in the patch, like everything else.
+
+<br clear="right">
+
+#### Envelopes
+
+<img src="modules/Envelopes.png" alt="Envelopes panel" height="380" align="right">
+
+Five envelope generators. Each one turns a gate or trigger into a voltage that rises and falls, for flashes, swells and movement that follow the music. The outputs are ordinary voltages, so they work with any Rack module.
+
+Controls
+- **Buttons** 1 to 5: start an envelope by hand. They light with its level.
+- **MODE**: from bottom to top: Gate, Trigger, Loop. Gate rises, falls to the sustain level and stays there until the gate ends. Trigger rises and falls once, however long the gate is, and ignores S and R. Loop rises and falls over and over while the gate is high, or all the time if no gate is patched.
+- **A, D, R**: attack, decay and release times, 1 ms to 10 s.
+- **S**: the sustain level.
+- **TIME**: makes all times shorter or longer, up to 8 times.
+- **Right-click menu > Output level**: 0 to 5 V, which is black to white in Theia, or 0 to 10 V for modules that expect it.
+- **Right-click menu > Shape**: curved, like most synthesizers, or straight lines.
+
+Inputs
+- **GATE**: starts the envelope. An unpatched GATE takes the one to its left, so one cable into GATE 1 fires all five. CV only.
+- **TIME CV**: 1 V doubles all times and -1 V halves them. CV only.
+
+Outputs
+- **OUT** 1 to 5.
+- **MAX**: the highest of the five at each moment.
+
+Tips
+- Fire all five from one drum trigger with different decay times, and send them to size, hue, zoom and brightness for one hit that moves the whole picture.
+- Set envelope 1 to Loop and patch its OUT into GATE 2: it becomes a clock for the other four.
+- Turn the times down below about 15 ms and the envelope runs its course within one video frame, so it shows as a gradient down the picture.
 
 <br clear="right">
 
@@ -1719,6 +1785,36 @@ Things to try
 - i
 - t
 - .
+
+### Raised rings
+
+![Raised rings output](patches/23-raised-rings-out.jpg)
+
+![Raised rings patch](patches/23-raised-rings-rack.png)
+
+Patch file: [`23-raised-rings.vcv`](patches/23-raised-rings.vcv)
+
+Palette rings laid out on a floor by Perspective. RELIEF lifts the bright yellow band into ridges, and MOVE flies over them.
+
+Things to try
+- Turn SCENE through the other surfaces.
+- Patch a different signal into HEIGHT.
+- Try DEPTH into Palette's IN on a second Palette.
+
+### Five envelopes
+
+![Five envelopes output](patches/24-five-envelopes-out.jpg)
+
+![Five envelopes patch](patches/24-five-envelopes-rack.png)
+
+Patch file: [`24-five-envelopes.vcv`](patches/24-five-envelopes.vcv)
+
+Runs by itself. Envelope 1 loops, and its output fires envelopes 2 to 5. Number 2 shifts the colours in Palette, number 3 grows the shape and number 4 zooms the corridor.
+
+Things to try
+- Unplug the cable from GATE 2 and use a drum trigger instead.
+- Turn TIME to speed everything up.
+- Patch envelope 5 into Perspective's ROLL.
 
 ## Making a patch follow your music
 
