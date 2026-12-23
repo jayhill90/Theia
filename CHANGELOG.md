@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.6
+
+Saved patches from earlier versions open unchanged.
+
+- New module, Power: switches the picture on and off with a gate or trigger, as a cut, a fade, line by line, in scattered lines or like an old TV. It also has CV inputs for the level of each colour and for monochrome.
+
 ## 2.3.5
 
 Saved patches from earlier versions open unchanged: no jack was renumbered and no module changed width.

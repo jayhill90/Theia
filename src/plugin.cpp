@@ -57,4 +57,5 @@ void init(Plugin* p) {
 	p->addModel(modelScanner);
 	p->addModel(modelDelay);
 	p->addModel(modelTitles);
+	p->addModel(modelPower);
 }

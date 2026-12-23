@@ -126,6 +126,7 @@ body:
         - Vector
         - Pattern
         - Titles
+        - Power
         - Scanner
         - Not sure / the whole plugin
     validations:

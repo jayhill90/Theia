@@ -169,6 +169,11 @@ struct TheiaModule : engine::Module {
 		probeOutputs(args);
 	}
 
+	/** Settings that change the shader itself, not just its uniforms. A new value makes the Outputs rebuild. UI thread. */
+	virtual int variant() {
+		return 0;
+	}
+
 	/** True for outputs that are ordinary voltages made by process() (sound, say), not part of the picture.
 	Other Theia modules then read them like a cable from any Rack module. */
 	virtual bool isVoltageOutput(int outputId) {

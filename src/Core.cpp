@@ -102,6 +102,7 @@ void Graph::scan() {
 			theiaModules.push_back(t);
 			// bypassing a module changes the picture, so it must trigger a rebuild
 			mix(t->isBypassed() ? 0x5bd1e995ULL : 0x1b873593ULL);
+			mix((uint64_t) t->variant());
 		}
 		if (!sync) {
 			if (SyncSource* s = dynamic_cast<SyncSource*>(m))

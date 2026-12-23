@@ -58,3 +58,4 @@ extern Model* modelPattern;
 extern Model* modelScanner;
 extern Model* modelDelay;
 extern Model* modelTitles;
+extern Model* modelPower;

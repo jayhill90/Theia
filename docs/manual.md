@@ -1,6 +1,6 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-one patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-two patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
@@ -9,7 +9,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
   - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Vector](#vector), [Pattern](#pattern), [Titles](#titles), [Color](#color)
   - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Switcher](#switcher), [Keyer](#keyer)
   - Shaping: [Scale](#scale), [Nonlinear](#nonlinear), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
-  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component)
+  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Power](#power), [Component](#component)
   - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Warp](#warp), [Mirror](#mirror), [Delay](#delay), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
   - Sound and picture: [Scanner](#scanner), [Spectrum](#spectrum)
@@ -29,7 +29,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 
 **Output runs everything.** The picture is computed on the graphics card by the Output module. A patch with no Output module does nothing, and its cables stay dark.
 
-**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade) respond to CV only, not to video signals.
+**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade, Power's gate and time) respond to CV only, not to video signals.
 
 **Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
 
@@ -827,6 +827,40 @@ Tips
 
 <br clear="right">
 
+#### Power
+
+<img src="modules/Power.png" alt="Power panel" height="380" align="right">
+
+Switches a colour picture on and off with a choice of effects, from a hard cut to an old TV collapsing to a dot. It also controls each colour separately and can turn the picture monochrome, so you can do with gates and CV what you would otherwise do by plugging and unplugging cables.
+
+Controls
+- **ON**: the main switch.
+- **STYLE**: how the picture switches. The readout shows the name. Cut is instant. Fade goes through black. Line by line runs down from the top. Scattered lines drops lines out in random order. Old TV squashes the picture to a bright line, then to a dot, and plays backwards when it switches on.
+- **TIME**: how long switching takes, up to 4 seconds. It has no effect on Cut.
+- **R, G, B**: switch each colour on and off.
+- **MONO**: turns the picture monochrome.
+- **Right-click menu > GATE input**: Gate, where high is on and low is off, or Trigger, where each trigger flips the ON switch.
+- **Right-click menu > Mono shows**: red only, which looks the same as unplugging G and B from Output, or the brightness of all three colours.
+
+Inputs
+- **GATE**: switches the picture. The ON switch must be on for a gate to work. CV only.
+- **CV**: switching time. CV only.
+- Jacks under **R, G** and **B**: the level of each colour, from off at 0 V to full at 5 V. With a cable here, the colour's switch must also be on.
+- Jack under **MONO**: 0 V is colour, 5 V is monochrome, and anything between is a mix.
+- **R IN, G IN, B IN**: with only R IN patched, all three outputs carry it.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Send your kick drum's trigger to GATE in Trigger mode, with a short TIME, for a picture that blinks with the beat.
+- Put three gates from a sequencer into the R, G and B jacks for changing colours.
+- Put Power before Delay and the switching itself is delayed. With a vertical ramp in Delay's TIME IN, the picture drains away down the screen.
+- The jacks under R, G, B and MONO also take video. A shape into MONO makes only that part of the picture monochrome.
+- Old TV reads the picture at other positions, as Warp does, so it costs more GPU time than the other styles.
+
+<br clear="right">
+
 #### Component
 
 <img src="modules/Component.png" alt="Component panel" height="380" align="right">
@@ -1499,6 +1533,192 @@ Two VCOs draw a Lissajous figure in Vector. Polar's radius goes through Palette 
 Things to try
 - Change either VCO's FREQ for a different knot.
 - Turn SHIFT on Palette, or switch SMOOTH off.
+
+### Power switch
+
+![Power switch output](patches/22-power-switch-out.jpg)
+
+![Power switch patch](patches/22-power-switch-rack.png)
+
+Patch file: [`22-power-switch.vcv`](patches/22-power-switch.vcv)
+
+Palette rings go through Power on their way to Output. A drifting shape in the jack under MONO turns the picture monochrome wherever it passes. Flip the ON switch to see the old TV effect in both directions.
+
+Things to try
+- T
+- u
+- r
+- n
+-  
+- S
+- T
+- Y
+- L
+- E
+-  
+- a
+- n
+- d
+-  
+- T
+- I
+- M
+- E
+-  
+- a
+- n
+- d
+-  
+- f
+- l
+- i
+- p
+-  
+- O
+- N
+-  
+- a
+- g
+- a
+- i
+- n
+- .
+-  
+- P
+- a
+- t
+- c
+- h
+-  
+- a
+-  
+- c
+- l
+- o
+- c
+- k
+-  
+- o
+- r
+-  
+- a
+-  
+- s
+- e
+- q
+- u
+- e
+- n
+- c
+- e
+- r
+-  
+- g
+- a
+- t
+- e
+-  
+- i
+- n
+- t
+- o
+-  
+- G
+- A
+- T
+- E
+- ,
+-  
+- a
+- n
+- d
+-  
+- s
+- e
+- t
+-  
+- G
+- A
+- T
+- E
+-  
+- i
+- n
+- p
+- u
+- t
+-  
+- t
+- o
+-  
+- T
+- r
+- i
+- g
+- g
+- e
+- r
+-  
+- i
+- n
+-  
+- t
+- h
+- e
+-  
+- r
+- i
+- g
+- h
+- t
+- -
+- c
+- l
+- i
+- c
+- k
+-  
+- m
+- e
+- n
+- u
+-  
+- i
+- f
+-  
+- y
+- o
+- u
+-  
+- w
+- a
+- n
+- t
+-  
+- e
+- a
+- c
+- h
+-  
+- p
+- u
+- l
+- s
+- e
+-  
+- t
+- o
+-  
+- s
+- w
+- i
+- t
+- c
+- h
+-  
+- i
+- t
+- .
 
 ## Making a patch follow your music
 

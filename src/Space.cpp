@@ -995,3 +995,207 @@ struct TitlesWidget : TheiaWidget {
 };
 
 Model* modelTitles = createModel<Titles, TitlesWidget>("Titles");
+
+// ---------------------------------------------------------------- Power (switches the picture, its colours and monochrome on and off)
+
+struct Power : TheiaModule {
+	enum ParamId { POWER_PARAM, STYLE_PARAM, TIME_PARAM, R_PARAM, G_PARAM, B_PARAM, MONO_PARAM, PARAMS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, POWER_INPUT, TIME_INPUT, RLEVEL_INPUT, GLEVEL_INPUT, BLEVEL_INPUT, MONO_INPUT, INPUTS_LEN };
+	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, OUTPUTS_LEN };
+	enum { THEIA_ENUMS_END };
+	enum Style { CUT, FADE, LINES, SCATTER, TUBE, STYLES_LEN };
+
+	/** The POWER jack flips the switch on each trigger instead of following a gate. */
+	bool toggleMode = false;
+	/** Monochrome shows the brightness of all three colours instead of red alone. */
+	bool monoLuma = false;
+	dsp::SchmittTrigger powerTrigger;
+
+	// UI thread
+	float x = 1.f; // 0 = off, 1 = on, in between while switching
+	bool falling = false;
+	int64_t last = -1;
+
+	static const char* styleName(int s) {
+		static const char* names[STYLES_LEN] = {"Cut", "Fade", "Line by line", "Scattered lines", "Old TV"};
+		return names[clamp(s, 0, STYLES_LEN - 1)];
+	}
+	int style() {
+		return clamp((int) std::round(params[STYLE_PARAM].getValue()), 0, STYLES_LEN - 1);
+	}
+
+	Power() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configSwitch(POWER_PARAM, 0.f, 1.f, 1.f, "Picture", {"Off", "On"});
+		std::vector<std::string> names;
+		for (int i = 0; i < STYLES_LEN; i++)
+			names.push_back(styleName(i));
+		configSwitch(STYLE_PARAM, 0.f, STYLES_LEN - 1, TUBE, "Switching style", names);
+		configParam(TIME_PARAM, 0.f, 1.f, 0.4f, "Switching time (up to 4 s)");
+		static const char* colours[3] = {"Red", "Green", "Blue"};
+		for (int i = 0; i < 3; i++) {
+			configSwitch(R_PARAM + i, 0.f, 1.f, 1.f, colours[i], {"Off", "On"});
+			configInput(R_INPUT + i, i ? colours[i] : "Red (alone: all three outputs)");
+			configInput(RLEVEL_INPUT + i, std::string(colours[i]) + " level (0 V = off, 5 V and up = full)");
+			configOutput(R_OUTPUT + i, colours[i]);
+			configBypass(R_INPUT + i, R_OUTPUT + i);
+		}
+		configSwitch(MONO_PARAM, 0.f, 1.f, 0.f, "Monochrome", {"Off", "On"});
+		configInput(POWER_INPUT, "Picture on / off (CV gate: high = on; trigger mode in the menu)");
+		configInput(TIME_INPUT, "Switching time (CV)");
+		configInput(MONO_INPUT, "Monochrome (0 V = colour, 5 V and up = monochrome)");
+		rgbIn(R_INPUT, G_INPUT, B_INPUT);
+		rgbOut(R_OUTPUT, G_OUTPUT, B_OUTPUT);
+		initTaps();
+	}
+
+	void process(const ProcessArgs& args) override {
+		TheiaModule::process(args);
+		if (powerTrigger.process(cvVoltage(POWER_INPUT), 0.1f, 1.f) && toggleMode)
+			params[POWER_PARAM].setValue(params[POWER_PARAM].getValue() > 0.5f ? 0.f : 1.f);
+	}
+
+	bool isOn() {
+		if (params[POWER_PARAM].getValue() < 0.5f)
+			return false;
+		// a gate follows ordinary CV only; a video cable here is ignored
+		bool video = (videoMask.load(std::memory_order_relaxed) >> POWER_INPUT) & 1;
+		if (toggleMode || video || !inputs[POWER_INPUT].isConnected())
+			return true;
+		return inputs[POWER_INPUT].getVoltage() >= 1.f;
+	}
+
+	void frame(const FrameInfo& fi) override {
+		float goal = isOn() ? 1.f : 0.f;
+		float t = clamp(params[TIME_PARAM].getValue() + 0.2f * cvVoltage(TIME_INPUT), 0.f, 1.f);
+		float secs = 4.f * t * t;
+		if (last < 0 || style() == CUT || secs < 0.001f) {
+			// a patch that is just loading opens in its saved state, without a switch-on effect
+			x = goal;
+		}
+		else if (fi.frame > last) {
+			// the lines always run from the top; the direction only changes from rest, so turning back midway does not jump
+			if (x >= 1.f && goal < 0.5f)
+				falling = true;
+			if (x <= 0.f && goal > 0.5f)
+				falling = false;
+			float step = float(fi.frame - last) / (float) fi.fps / secs;
+			x += clamp(goal - x, -step, step);
+		}
+		last = fi.frame;
+	}
+
+	int variant() override {
+		return style() * 2 + (monoLuma ? 1 : 0) + 1;
+	}
+
+	/** Colour channel before the power effect: the input times its switch and level. */
+	std::string channel(Builder& b, int c) {
+		return b.shared(this, string::f("v%d", c), "float", [&]() {
+			int src = rgbSource(b, this, R_INPUT, c);
+			if (src < 0)
+				return std::string("0.0");
+			std::string v = b.par(this, R_PARAM + c);
+			if (b.isConnected(this, RLEVEL_INPUT + c))
+				v += " * clamp(" + b.in(this, RLEVEL_INPUT + c) + ", 0.0, 1.0)";
+			if (style() != TUBE)
+				return v + " * " + b.in(this, src);
+			// Old TV: squash to a bright line, then to a dot, then go out.
+			std::string f = b.func(this, src);
+			std::string X = b.shared(this, "x", "float", [&]() { return b.uni([this]() { return x; }); });
+			std::string sz = b.shared(this, "sz", "vec2", [&]() {
+				return "vec2(mix(0.004, 1.0, smoothstep(0.12, 0.4, " + X + ")), mix(0.006, 1.0, smoothstep(0.4, 1.0, " + X + ")))";
+			});
+			std::string q = b.shared(this, "q", "vec2", [&]() { return "(p - 0.5) / " + sz + " + 0.5"; });
+			std::string in = b.shared(this, "in", "float", [&]() {
+				return "step(0.0, " + q + ".x) * step(" + q + ".x, 1.0) * step(0.0, " + q + ".y) * step(" + q + ".y, 1.0) * smoothstep(0.0, 0.12, " + X + ")";
+			});
+			return v + " * " + in + " * mix(" + f + "(clamp(" + q + ", 0.0, 1.0)) * (3.0 - 2.0 * " + sz + ".y), 1.0, 0.8 * (1.0 - smoothstep(0.0, 0.25, " + sz + ".y)))";
+		});
+	}
+
+	std::string emit(Builder& b, int o) override {
+		int c = clamp(o, 0, 2);
+		std::string mono = b.shared(this, "m", "float", [&]() {
+			return monoLuma ? "dot(vec3(" + channel(b, 0) + ", " + channel(b, 1) + ", " + channel(b, 2) + "), vec3(0.299, 0.587, 0.114))" : channel(b, 0);
+		});
+		std::string amt = b.shared(this, "ma", "float", [&]() {
+			return "clamp(" + b.par(this, MONO_PARAM) + " + " + b.in(this, MONO_INPUT) + ", 0.0, 1.0)";
+		});
+		std::string v = "mix(" + channel(b, c) + ", " + mono + ", " + amt + ")";
+		if (style() == TUBE)
+			return v;
+		std::string on = b.shared(this, "on", "float", [&]() {
+			std::string X = b.uni([this]() { return x; });
+			if (style() == LINES) {
+				std::string y = b.tmp("(floor(p.y * 240.0) + 0.5) / 240.0");
+				return "mix(step(" + y + ", " + X + "), step(1.0 - " + X + ", " + y + "), " + b.uni([this]() { return falling ? 1.f : 0.f; }) + ")";
+			}
+			if (style() == SCATTER)
+				return "step(0.001 + 0.998 * fract(sin(floor(p.y * 240.0) * 12.9898) * 43758.5453), " + X + ")";
+			return X + " * " + X + " * (3.0 - 2.0 * " + X + ")";
+		});
+		return "(" + v + ") * " + on;
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "toggleMode", json_boolean(toggleMode));
+		json_object_set_new(rootJ, "monoLuma", json_boolean(monoLuma));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j;
+		if ((j = json_object_get(rootJ, "toggleMode")))
+			toggleMode = json_boolean_value(j);
+		if ((j = json_object_get(rootJ, "monoLuma")))
+			monoLuma = json_boolean_value(j);
+	}
+};
+
+struct PowerWidget : TheiaWidget {
+	PowerWidget(Power* module) {
+		begin(module, 8, "POWER", ACC_COL);
+		TextDisplay* d = createWidget<TextDisplay>(mm2px(Vec(2.5f, 12.5f)));
+		d->box.size = mm2px(Vec(W - 5.f, 6.f));
+		d->color = ACC_COL;
+		d->size = 7.5f;
+		d->text = [module]() {
+			return std::string(Power::styleName(module ? module->style() : (int) Power::TUBE));
+		};
+		addChild(d);
+		sw2(col(0, 3), 31.f, Power::POWER_PARAM, "ON");
+		smallKnob(col(1, 3), 31.f, Power::STYLE_PARAM, "STYLE");
+		smallKnob(col(2, 3), 31.f, Power::TIME_PARAM, "TIME");
+		in(col(0, 3), 46.f, Power::POWER_INPUT, "GATE");
+		in(col(2, 3), 46.f, Power::TIME_INPUT, "CV");
+		divider(54.f);
+		static const char* names[4] = {"R", "G", "B", "MONO"};
+		for (int i = 0; i < 4; i++) {
+			sw2(colM(i, 4), 65.f, Power::R_PARAM + i, names[i]);
+			in(colM(i, 4), 76.f, Power::RLEVEL_INPUT + i, "");
+		}
+		divider(83.f);
+		static const char* ins[3] = {"R IN", "G IN", "B IN"};
+		for (int i = 0; i < 3; i++) {
+			in(col(i, 3), 94.f, Power::R_INPUT + i, ins[i]);
+			out(col(i, 3), 111.f, Power::R_OUTPUT + i, names[i]);
+		}
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Power* m = dynamic_cast<Power*>(module);
+		if (!m)
+			return;
+		TheiaWidget::appendContextMenu(menu);
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("GATE input", {"Gate: high = on", "Trigger: each one switches"},
+			[m]() { return (size_t) m->toggleMode; },
+			[m](size_t i) { m->toggleMode = i == 1; }));
+		menu->addChild(createIndexSubmenuItem("Mono shows", {"Red only (like unplugging G and B)", "Brightness of all three"},
+			[m]() { return (size_t) m->monoLuma; },
+			[m](size_t i) { m->monoLuma = i == 1; }));
+	}
+};
+
+Model* modelPower = createModel<Power, PowerWidget>("Power");

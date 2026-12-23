@@ -76,6 +76,7 @@ body:
         - Vector
         - Pattern
         - Titles
+        - Power
         - Scanner
     validations:
       required: false

@@ -1,7 +1,7 @@
 {
   "slug": "Theia",
   "name": "Theia",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "license": "GPL-3.0-or-later",
   "brand": "Theia",
   "author": "Jay Hill",
@@ -492,6 +492,16 @@
       "tags": [
         "Visual",
         "Utility"
+      ]
+    },
+    {
+      "slug": "Power",
+      "name": "Power",
+      "description": "Switches the picture on and off (cut, fade, line by line, scattered lines, old TV), with control over each colour and monochrome",
+      "tags": [
+        "Visual",
+        "Effect",
+        "Voltage-controlled amplifier"
       ]
     }
   ]
