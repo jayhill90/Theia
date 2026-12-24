@@ -30,7 +30,7 @@ namespace theia {
 static const int HIST_COLS = 4, HIST_ROWS = 8;
 static const int CV_ROWS = 64;      // max CV inputs per patch
 static const int CV_COLS = 512;     // vertical resolution of CV signals
-static const int TAP_SIZE = 8192;   // audio history per tapped input (power of 2)
+static const int TAP_SIZE = 16384;  // audio history per tapped input (power of 2)
 static const int PROBE_N = 64;      // samples per frame of the voltage scan on video outputs
 static const int PROBE_MAX = 64;    // max probed outputs per patch
 static const float H_ACTIVE = 0.84f;   // active fraction of a scanline
@@ -261,6 +261,15 @@ struct CvSlot {
 	int inputId;
 };
 
+struct Builder;
+
+/** Draws part of a patch into a texture of its own at the start of each frame (see Builder::func). */
+struct PassHost {
+	virtual ~PassHost() {}
+	/** Expression for output `outputId` of `source` at pixel `p`, read from such a texture. Empty if that is not possible. */
+	virtual std::string request(Builder& b, TheiaModule* source, int outputId) = 0;
+};
+
 /** Generates the fragment shader. One instance per compile. */
 struct Builder {
 	struct Scope {
@@ -281,10 +290,16 @@ struct Builder {
 	int counter = 0;
 	/** Samples per line or column for Counter, Shift, Latch and clocked oscillators. */
 	int scanSteps = 96;
+	/** Work per pixel so far, in module evaluations. Loops add their own share. */
+	double cost = 0.0;
+	/** More work than this for one input is worth a texture of its own. */
+	static constexpr double PASS_COST = 48.0;
+	PassHost* host = NULL;
 	/** Which picture Feedback reads: the rendering Output's previous frame ("uPrev") unless the signal
 	path runs through another Output's THRU jacks, in which case it is that Output's picture. */
 	std::vector<std::string> prevStack;
 	std::map<int64_t, std::string> outputSamplers;
+	std::map<std::string, std::string> namedSamplers;
 	std::string prev() const {
 		return prevStack.empty() ? std::string("uPrev") : prevStack.back();
 	}
@@ -306,6 +321,12 @@ struct Builder {
 	std::string par(TheiaModule* m, int paramId);
 	/** New sampler2D uniform; `get` returns a GL texture name. */
 	std::string sampler(std::function<unsigned()> get);
+	/** The same, but shared by everything in this shader that asks for the same `key`: texture units are few. */
+	std::string sampler(const std::string& key, std::function<unsigned()> get);
+	/** A module's own picture memory. */
+	std::string bufferSampler(TheiaModule* m) {
+		return sampler(string::f("buf%lld", (long long) m->id), [m]() { return m->bufferTex; });
+	}
 	/** Append raw GLSL statements to the current scope. */
 	void raw(const std::string& code) {
 		scopes.back().code += code;
@@ -314,15 +335,28 @@ struct Builder {
 	std::string tmp(const std::string& expr, const std::string& type = "float");
 	/** A temporary shared between a module's outputs within the current scope. */
 	std::string shared(TheiaModule* m, const std::string& tag, const std::string& type, std::function<std::string()> make);
-	/** Wrap everything upstream of an input into `float f(vec2 p)` so it can be sampled at other positions. */
-	std::string func(TheiaModule* m, int inputId);
+	/** Wrap everything upstream of an input into `float f(vec2 p)` so it can be sampled at other positions.
+	`taps` is how often the caller evaluates it per pixel. When that adds up to a lot of work, because the part
+	upstream is itself full of such calls, it is drawn once into a texture instead and `f` reads that. */
+	std::string func(TheiaModule* m, int inputId, int taps = 1);
 	/** Assemble the final fragment shader given the three channel expressions. */
 	std::string fragment(const std::string& r, const std::string& g, const std::string& b);
 	/** Shader that evaluates the given signals along the frame diagonal: one column per signal, PROBE_N rows. */
 	std::string probeFragment(const std::vector<std::string>& exprs);
+	/** Shader that draws up to three signals as they are, without limiting them to black..white. */
+	std::string passFragment(const std::vector<std::string>& exprs);
 	/** Shader that redraws a module's own picture buffer. */
 	std::string bufferFragment(const std::string& rgb, const std::string& alpha = "1.0");
 };
+
+/** Which input feeds colour channel `ch` of a group starting at `base`: its own jack, or R when only R is patched. -1 = nothing. */
+inline int rgbSource(Builder& b, TheiaModule* m, int base, int ch) {
+	if (b.isConnected(m, base + ch))
+		return base + ch;
+	if (ch > 0 && b.isConnected(m, base) && !b.isConnected(m, base + 1) && !b.isConnected(m, base + 2))
+		return base;
+	return -1;
+}
 
 /** Free-running / synced oscillator phase bookkeeping, in double precision on the CPU. */
 struct PhaseCore {

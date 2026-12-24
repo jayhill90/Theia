@@ -158,11 +158,11 @@ struct Envelopes : TheiaModule {
 
 struct EnvelopesWidget : TheiaWidget {
 	EnvelopesWidget(Envelopes* module) {
-		begin(module, 14, "ENVELOPES", ACC_GEN);
+		begin(module, 14, "ENVELOPES", ACC_SYS);
 		static const int C = Envelopes::N + 1;
 		for (int i = 0; i < Envelopes::N; i++) {
 			float x = colM(i, C);
-			label(x, 13.5f, string::f("%d", i + 1), 8.f, ACC_GEN);
+			label(x, 13.5f, string::f("%d", i + 1), 8.f, ACC_SYS);
 			addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(mm2px(Vec(x, 19.f)), module, Envelopes::BUTTON_PARAM + i, Envelopes::ENV_LIGHT + i));
 			in(x, 32.f, Envelopes::GATE_INPUT + i, "GATE");
 			sw3(x, 47.f, Envelopes::MODE_PARAM + i, "MODE");

@@ -1,18 +1,18 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-four patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-six patches you can open and take apart.
 
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
 - [Modules](#modules)
   - System: [Sync](#sync), [Output](#output)
-  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Polar](#polar), [Shapes](#shapes), [Drift](#drift), [Noise](#noise), [Grid](#grid), [Trace](#trace), [Vector](#vector), [Pattern](#pattern), [Titles](#titles), [Color](#color)
-  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Key](#key), [Multiply](#multiply), [Matrix](#matrix), [Sum](#sum), [Combine](#combine), [Switcher](#switcher), [Keyer](#keyer)
-  - Shaping: [Scale](#scale), [Nonlinear](#nonlinear), [Folds](#folds), [Curves](#curves), [Compare](#compare), [Poster](#poster), [Rectify](#rectify), [Bits](#bits), [Slices](#slices)
-  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Power](#power), [Component](#component)
-  - Spatial and memory: [Soften](#soften), [Edges](#edges), [Bent](#bent), [Warp](#warp), [Mirror](#mirror), [Delay](#delay), [Perspective](#perspective), [Rotate](#rotate), [Feedback](#feedback), [Store](#store), [Source](#source)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Drift](#drift), [Polar](#polar), [Shapes](#shapes), [Color](#color), [Noise](#noise), [Grid](#grid), [Pattern](#pattern), [Trace](#trace), [Vector](#vector), [Titles](#titles), [Source](#source)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Sum](#sum), [Combine](#combine), [Multiply](#multiply), [Matrix](#matrix), [Key](#key), [Keyer](#keyer), [Switcher](#switcher), [Wipe](#wipe), [Layers](#layers)
+  - Shaping: [Scale](#scale), [Curves](#curves), [Folds](#folds), [Rectify](#rectify), [Nonlinear](#nonlinear), [Compare](#compare), [Slices](#slices), [Poster](#poster), [Bits](#bits)
+  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component), [Power](#power)
+  - Spatial and memory: [Rotate](#rotate), [Warp](#warp), [Mirror](#mirror), [Perspective](#perspective), [Soften](#soften), [Edges](#edges), [Bent](#bent), [Feedback](#feedback), [Delay](#delay), [Store](#store)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
-  - Sound and picture: [Scanner](#scanner), [Envelopes](#envelopes), [Spectrum](#spectrum)
+  - Sound, rhythm and movement: [Spectrum](#spectrum), [Hits](#hits), [Envelopes](#envelopes), [Motion](#motion), [Scanner](#scanner)
 - [Patches](#patches)
 - [Making a patch follow your music](#making-a-patch-follow-your-music)
 - [If something looks wrong](#if-something-looks-wrong)
@@ -179,7 +179,7 @@ Tips
 - Use one half for a pattern and the other in SECONDS or FRAMES to move it.
 - FRAMES gives loops that repeat exactly, which is useful for recordings that must loop cleanly.
 - Patch another oscillator's pulse into CLOCK in H LOCK to chop the bars into repeating groups (see Clocked bars).
-- A video clock is followed in 96 steps along the line or column, as in Counter, so restarts land on that grid and cost extra GPU time. A clock from an ordinary Rack module costs nothing extra; in the LOCK ranges it has no visible effect, because the wave already restarts every line or frame.
+- A video clock is followed in 96 steps along the line or column, as in Counter, so restarts land on that grid, one frame late, and cost some GPU time. A clock from an ordinary Rack module costs nothing extra; in the LOCK ranges it has no visible effect, because the wave already restarts every line or frame.
 
 <br clear="right">
 
@@ -200,6 +200,27 @@ Outputs
 
 Tips
 - Patch 0 and 90 into a module's X and Y inputs to orbit it (see Feedback comet).
+
+<br clear="right">
+
+#### Drift
+
+<img src="modules/Drift.png" alt="Drift panel" height="380" align="right">
+
+Ramps that scroll by themselves at a speed you set.
+
+Controls
+- **H SPEED, V SPEED**: direction and speed, up to four screens per second.
+- **RESET**: back to the start position.
+
+Inputs
+- **CV** (x2): speed, CV only.
+
+Outputs
+- **H, V, H TRI, V TRI**.
+
+Tips
+- Into Shapes' H IN and V IN it carries the shape across the screen.
 
 <br clear="right">
 
@@ -249,24 +270,24 @@ Tips
 
 <br clear="right">
 
-#### Drift
+#### Color
 
-<img src="modules/Drift.png" alt="Drift panel" height="380" align="right">
+<img src="modules/Color.png" alt="Color panel" height="380" align="right">
 
-Ramps that scroll by themselves at a speed you set.
+Three steady levels, for flat colours and offsets.
 
 Controls
-- **H SPEED, V SPEED**: direction and speed, up to four screens per second.
-- **RESET**: back to the start position.
+- **HSB / RGB**: whether the knobs set red, green, blue or hue, saturation, brightness.
+- **R/H, G/S, B/B**.
 
 Inputs
-- **CV** (x2): speed, CV only.
+- One CV per knob.
 
 Outputs
-- **H, V, H TRI, V TRI**.
+- **R, G, B**.
 
 Tips
-- Into Shapes' H IN and V IN it carries the shape across the screen.
+- In HSB mode, patch any signal into the hue input to turn its grey levels into rainbow colours.
 
 <br clear="right">
 
@@ -315,6 +336,29 @@ Tips
 
 <br clear="right">
 
+#### Pattern
+
+<img src="modules/Pattern.png" alt="Pattern panel" height="380" align="right">
+
+Test patterns for setting up displays and checking a signal path.
+
+Controls
+- **PATTERN**: colour bars, grey steps, grid with circle and centre cross, checkerboard, ramps.
+- **SIZE**: size of the grid and checkerboard squares.
+
+Inputs
+- **CV** beside PATTERN: steps through the five patterns over 0 to 5 V. CV only.
+- **CV** beside SIZE.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- The circle in the grid is round only when the display shows the picture at the right shape.
+- Colour bars and the checkerboard are good sources to try Warp, Mirror and Delay on.
+
+<br clear="right">
+
 #### Trace
 
 <img src="modules/Trace.png" alt="Trace panel" height="380" align="right">
@@ -359,29 +403,6 @@ Tips
 
 <br clear="right">
 
-#### Pattern
-
-<img src="modules/Pattern.png" alt="Pattern panel" height="380" align="right">
-
-Test patterns for setting up displays and checking a signal path.
-
-Controls
-- **PATTERN**: colour bars, grey steps, grid with circle and centre cross, checkerboard, ramps.
-- **SIZE**: size of the grid and checkerboard squares.
-
-Inputs
-- **CV** beside PATTERN: steps through the five patterns over 0 to 5 V. CV only.
-- **CV** beside SIZE.
-
-Outputs
-- **R, G, B**.
-
-Tips
-- The circle in the grid is round only when the display shows the picture at the right shape.
-- Colour bars and the checkerboard are good sources to try Warp, Mirror and Delay on.
-
-<br clear="right">
-
 #### Titles
 
 <img src="modules/Titles.png" alt="Titles panel" height="380" align="right">
@@ -406,24 +427,36 @@ Tips
 
 <br clear="right">
 
-#### Color
+#### Source
 
-<img src="modules/Color.png" alt="Color panel" height="380" align="right">
+<img src="modules/Image.png" alt="Source panel" height="380" align="right">
 
-Three steady levels, for flat colours and offsets.
+Plays a still image, a video file or an audio file.
 
 Controls
-- **HSB / RGB**: whether the knobs set red, green, blue or hue, saturation, brightness.
-- **R/H, G/S, B/B**.
+- **ZOOM, X, Y**
+- **RATE**: playback speed, from paused through normal (1x) to 4x. For video, below 1x frames are held and above 1x frames are skipped. For audio it works like tape speed: the pitch goes up and down with it.
+- **LOOP / ONCE**: loop the file for ever, or play it once. Video holds its last frame; audio goes silent.
+- **Right-click menu**: Load image, video or audio, Restart, Clear.
 
 Inputs
-- One CV per knob.
+- A CV jack under each knob.
+- **RESTART**: a trigger starts the file again from the beginning. Audio restarts exactly on the trigger; for video see the tips.
 
 Outputs
-- **R, G, B**.
+- **R, G, B, Y**.
+- **END**: goes high when a play-once file has finished, and low again when it restarts.
+- **AUD L, AUD R**: the sound of an audio file, up to 5 V either way. Mono files play on both. Patch them to your mixer, to Spectrum or Trace, or to Output's AUD L and AUD R so recordings have the sound.
 
 Tips
-- In HSB mode, patch any signal into the hue input to turn its grey levels into rainbow colours.
+- Video and audio files need ffmpeg installed. Video plays without its sound.
+- Audio files can be WAV, AIFF, FLAC, MP3, M4A, AAC, Ogg, Opus, WMA or CAF. They are held in memory (about 12 MB a minute, up to 90 minutes), so looping and restarting are instant. For loops with no gap use WAV, AIFF or FLAC; compressed formats often add a little silence at the end.
+- Audio plays with or without an Output module in the patch, and R, G, B and Y stay black. To see and hear a file, use a second Source for the picture.
+- To use a video's own sound, save it as an audio file and load that in a second Source. A trigger into both RESTART jacks starts them close together, but not frame-exact.
+- Video files are decoded at up to the size of the picture format, so a 4K file is sharp in a 4K patch. Decoding 4K at full speed takes a fast processor; if playback runs slow, use a smaller file.
+- Playback only runs forwards. Very high video rates depend on how fast the computer can decode the file.
+- A video restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
+- Patch END back into RESTART through a delay or a sequencer to replay the clip on your own schedule.
 
 <br clear="right">
 
@@ -471,24 +504,39 @@ Tips
 
 <br clear="right">
 
-#### Key
+#### Sum
 
-<img src="modules/Key.png" alt="Key panel" height="380" align="right">
+<img src="modules/Sum.png" alt="Sum panel" height="380" align="right">
 
-Turns a signal into a key: white where the signal is above the threshold, black where it is below.
-
-Controls
-- **THRESH**
-- **SOFT**: 0 gives a hard edge.
+A dual summing and distribution amplifier. Each section, A and B, adds three signals, subtracts a fourth, and gives the result on three outputs.
 
 Inputs
-- **IN**; **CV** for threshold and softness.
+- **+** (x3): added together.
+- **-**: subtracted from the total.
 
 Outputs
-- **KEY**, **INV**.
+- **OUT** (x3): three copies of the section's sum. The sum is not clipped, so follow it with Proc if it goes past white.
 
 Tips
-- Send KEY to Fader's CV input to cut between two pictures along that edge.
+- With nothing patched into B's first + input, B starts from A's sum. One signal into A then appears on all six outputs, and anything patched into B is added to or subtracted from A's mix.
+- Subtracting a signal from itself delayed or shifted leaves only what changed: try a shape minus the same shape moved slightly.
+
+<br clear="right">
+
+#### Combine
+
+<img src="modules/Combine.png" alt="Combine panel" height="380" align="right">
+
+Four ways of combining two signals at once.
+
+Inputs
+- **A, B**.
+
+Outputs
+- **MIN** (darker of the two), **MAX** (lighter), **SUM**, **DIFF** (difference).
+
+Tips
+- MAX overlays shapes; MIN keeps only where they overlap.
 
 <br clear="right">
 
@@ -526,39 +574,44 @@ Outputs
 
 <br clear="right">
 
-#### Sum
+#### Key
 
-<img src="modules/Sum.png" alt="Sum panel" height="380" align="right">
+<img src="modules/Key.png" alt="Key panel" height="380" align="right">
 
-A dual summing and distribution amplifier. Each section, A and B, adds three signals, subtracts a fourth, and gives the result on three outputs.
+Turns a signal into a key: white where the signal is above the threshold, black where it is below.
+
+Controls
+- **THRESH**
+- **SOFT**: 0 gives a hard edge.
 
 Inputs
-- **+** (x3): added together.
-- **-**: subtracted from the total.
+- **IN**; **CV** for threshold and softness.
 
 Outputs
-- **OUT** (x3): three copies of the section's sum. The sum is not clipped, so follow it with Proc if it goes past white.
+- **KEY**, **INV**.
 
 Tips
-- With nothing patched into B's first + input, B starts from A's sum. One signal into A then appears on all six outputs, and anything patched into B is added to or subtracted from A's mix.
-- Subtracting a signal from itself delayed or shifted leaves only what changed: try a shape minus the same shape moved slightly.
+- Send KEY to Fader's CV input to cut between two pictures along that edge.
 
 <br clear="right">
 
-#### Combine
+#### Keyer
 
-<img src="modules/Combine.png" alt="Combine panel" height="380" align="right">
+<img src="modules/Keyer.png" alt="Keyer panel" height="380" align="right">
 
-Four ways of combining two signals at once.
+Places an RGB foreground over an RGB background.
+
+Controls
+- **MODE**: EXT uses the EXT KEY input, LUM keys on the foreground's brightness, CHR keys out a colour.
+- **THRESH, SOFT**
+- **HUE**: the colour removed in CHR mode.
+- **INVERT**
 
 Inputs
-- **A, B**.
+- **FG R, G, B**, **BG R, G, B**, **EXT KEY**; **CV** for threshold, softness and hue.
 
 Outputs
-- **MIN** (darker of the two), **MAX** (lighter), **SUM**, **DIFF** (difference).
-
-Tips
-- MAX overlays shapes; MIN keeps only where they overlap.
+- **KEY** (white = foreground), **R, G, B**.
 
 <br clear="right">
 
@@ -588,23 +641,65 @@ Tips
 
 <br clear="right">
 
-#### Keyer
+#### Wipe
 
-<img src="modules/Keyer.png" alt="Keyer panel" height="380" align="right">
+<img src="modules/Wipe.png" alt="Wipe panel" height="380" align="right">
 
-Places an RGB foreground over an RGB background.
+Moves from one colour picture to another behind a shape, as a broadcast switcher does. Stop halfway and it is a split screen.
 
 Controls
-- **MODE**: EXT uses the EXT KEY input, LUM keys on the foreground's brightness, CHR keys out a colour.
-- **THRESH, SOFT**
-- **HUE**: the colour removed in CHR mode.
-- **INVERT**
+- **SHAPE**: sixteen shapes, from a plain edge to a circle, clock hand, blinds, star, spiral and random blocks. The readout shows the name.
+- **WIPE**: how far the wipe has gone. Fully left is picture A, fully right is picture B.
+- **REPEAT**: copies of the shape across and down.
+- **X, Y**: the centre of the shape. Shapes without a centre ignore them.
+- **SOFT**: softens the edge.
+- **BORDER** and **COLOR**: a coloured line along the edge. COLOR is white when fully left.
+- **GO**: wipes to the other picture by itself. **TIME** sets how long that takes, up to 4 seconds.
+- **REV**: B closes in from the outside instead of opening from the inside.
 
 Inputs
-- **FG R, G, B**, **BG R, G, B**, **EXT KEY**; **CV** for threshold, softness and hue.
+- A CV jack under each knob except TIME. SHAPE and REPEAT respond to CV only.
+- The jack under **GO** takes a trigger. CV only.
+- **A R, G, B** and **B R, G, B**: the two pictures. With only R patched a picture is monochrome.
+- **SHAPE** (bottom row): your own wipe shape. Dark parts change first, bright parts last.
 
 Outputs
-- **KEY** (white = foreground), **R, G, B**.
+- **R, G, B**: the result.
+- **KEY**: white where B shows.
+- **BORDER**: white on the border.
+
+Tips
+- Patch BAR from Hits into GO to change pictures every four beats.
+- Patch Noise or the ANGLE output of Polar into the lower SHAPE jack for wipes of your own.
+- Audio in the WIPE jack makes the edge ripple down the screen.
+
+<br clear="right">
+
+#### Layers
+
+<img src="modules/Layers.png" alt="Layers panel" height="380" align="right">
+
+Colours up to four shapes and stacks them, so that the ones in front cover the ones behind.
+
+Controls
+- Four rows, one for each layer. Layer 1 is in front and layer 4 at the back.
+- **HUE, SAT, LEVEL**: the colour of the layer.
+- **ADD**: up, the colours add where layers overlap, like coloured lights. Down, the front layer covers the others.
+
+Inputs
+- **1** to **4**: the shapes. White is solid, black is clear and grey is see-through.
+- **SHADE**: multiplies the brightness of the layer, so a picture here shows as shading or texture.
+- **HUES**: turns the hue of all four layers together.
+- **BACK R, G, B**: the picture behind the layers. With only R patched it is monochrome.
+
+Outputs
+- **KEY** on each row: the part of that layer you can see.
+- **R, G, B**: the result.
+
+Tips
+- Patch the GRAD output of a Shapes module into SHADE to make its shape look round.
+- Soft edges on a shape give soft edges on the layer.
+- Use a KEY output to put something else, such as a video, exactly where that layer shows.
 
 <br clear="right">
 
@@ -627,6 +722,57 @@ Outputs
 
 Tips
 - Use the middle position for audio and bipolar LFOs so their negative half is not lost.
+
+<br clear="right">
+
+#### Curves
+
+<img src="modules/Curves.png" alt="Curves panel" height="380" align="right">
+
+Three curve shapers: bend the mid-tones darker or lighter without moving black and white.
+
+Controls
+- One knob per channel, exponential to logarithmic.
+
+Inputs
+- **IN** and **CV** per channel.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Folds
+
+<img src="modules/Folds.png" alt="Folds panel" height="380" align="right">
+
+Three wave folders. As gain rises the signal folds back on itself, so one ramp becomes many bands.
+
+Controls
+- **FOLD**: gain, 1 to 12.
+
+Inputs
+- **IN**, **CV**.
+
+Outputs
+- **OUT**.
+
+<br clear="right">
+
+#### Rectify
+
+<img src="modules/Rectify.png" alt="Rectify panel" height="380" align="right">
+
+Adds two signals and folds the result around mid grey. Three channels.
+
+Inputs
+- **A, B** per channel.
+
+Outputs
+- **OUT** per channel.
+
+Tips
+- Two sine VCOs into one channel give the classic plasma pattern.
 
 <br clear="right">
 
@@ -658,40 +804,6 @@ Tips
 
 <br clear="right">
 
-#### Folds
-
-<img src="modules/Folds.png" alt="Folds panel" height="380" align="right">
-
-Three wave folders. As gain rises the signal folds back on itself, so one ramp becomes many bands.
-
-Controls
-- **FOLD**: gain, 1 to 12.
-
-Inputs
-- **IN**, **CV**.
-
-Outputs
-- **OUT**.
-
-<br clear="right">
-
-#### Curves
-
-<img src="modules/Curves.png" alt="Curves panel" height="380" align="right">
-
-Three curve shapers: bend the mid-tones darker or lighter without moving black and white.
-
-Controls
-- One knob per channel, exponential to logarithmic.
-
-Inputs
-- **IN** and **CV** per channel.
-
-Outputs
-- **OUT** x3.
-
-<br clear="right">
-
 #### Compare
 
 <img src="modules/Compare.png" alt="Compare panel" height="380" align="right">
@@ -706,57 +818,6 @@ Inputs
 
 Outputs
 - **OUT** x3, and **AND, OR, XOR** of the channels that are patched.
-
-<br clear="right">
-
-#### Poster
-
-<img src="modules/Poster.png" alt="Poster panel" height="380" align="right">
-
-Reduces smooth signals to a few flat levels. Three channels share one setting.
-
-Controls
-- **LEVELS**: 2 to 8.
-
-Inputs
-- **CV**, **IN** x3.
-
-Outputs
-- **OUT** x3.
-
-<br clear="right">
-
-#### Rectify
-
-<img src="modules/Rectify.png" alt="Rectify panel" height="380" align="right">
-
-Adds two signals and folds the result around mid grey. Three channels.
-
-Inputs
-- **A, B** per channel.
-
-Outputs
-- **OUT** per channel.
-
-Tips
-- Two sine VCOs into one channel give the classic plasma pattern.
-
-<br clear="right">
-
-#### Bits
-
-<img src="modules/Bits.png" alt="Bits panel" height="380" align="right">
-
-Splits a signal into three on/off bit signals, and builds a signal back from three bits.
-
-Inputs
-- **IN**; and **4, 2, 1** in the lower section.
-
-Outputs
-- **4, 2, 1** bit outputs; **OUT** (8 levels).
-
-Tips
-- Cross the bits over between the two sections to scramble a ramp's levels.
 
 <br clear="right">
 
@@ -778,6 +839,40 @@ Outputs
 
 Tips
 - Feed three of the bands to Matrix for a different colour per band.
+
+<br clear="right">
+
+#### Poster
+
+<img src="modules/Poster.png" alt="Poster panel" height="380" align="right">
+
+Reduces smooth signals to a few flat levels. Three channels share one setting.
+
+Controls
+- **LEVELS**: 2 to 8.
+
+Inputs
+- **CV**, **IN** x3.
+
+Outputs
+- **OUT** x3.
+
+<br clear="right">
+
+#### Bits
+
+<img src="modules/Bits.png" alt="Bits panel" height="380" align="right">
+
+Splits a signal into three on/off bit signals, and builds a signal back from three bits.
+
+Inputs
+- **IN**; and **4, 2, 1** in the lower section.
+
+Outputs
+- **4, 2, 1** bit outputs; **OUT** (8 levels).
+
+Tips
+- Cross the bits over between the two sections to scramble a ramp's levels.
 
 <br clear="right">
 
@@ -827,6 +922,23 @@ Tips
 
 <br clear="right">
 
+#### Component
+
+<img src="modules/Component.png" alt="Component panel" height="380" align="right">
+
+Converts RGB to luma and two colour-difference signals, and back.
+
+Inputs
+- **R, G, B** (top section); **Y, Pb, Pr** (bottom).
+
+Outputs
+- **Y, Pb, Pr**; **R, G, B**.
+
+Tips
+- Process Y alone to change brightness without touching colour, or swap Pb and Pr for false colour.
+
+<br clear="right">
+
 #### Power
 
 <img src="modules/Power.png" alt="Power panel" height="380" align="right">
@@ -861,24 +973,114 @@ Tips
 
 <br clear="right">
 
-#### Component
+### Spatial and memory
 
-<img src="modules/Component.png" alt="Component panel" height="380" align="right">
+#### Rotate
 
-Converts RGB to luma and two colour-difference signals, and back.
+<img src="modules/Rotate.png" alt="Rotate panel" height="380" align="right">
+
+Rotates, zooms and shifts a pair of ramps.
+
+Controls
+- **ANGLE, ZOOM, X, Y**
+- **WRAP**: tile the result.
 
 Inputs
-- **R, G, B** (top section); **Y, Pb, Pr** (bottom).
+- A CV jack under each knob; **H IN, V IN** (optional).
 
 Outputs
-- **Y, Pb, Pr**; **R, G, B**.
+- **H, V**.
 
 Tips
-- Process Y alone to change brightness without touching colour, or swap Pb and Pr for false colour.
+- Feed its outputs to Shapes or Grid to turn, scale or tile what they draw.
 
 <br clear="right">
 
-### Spatial and memory
+#### Warp
+
+<img src="modules/Warp.png" alt="Warp panel" height="380" align="right">
+
+Moves a whole picture, not just ramps. Two control signals push the picture sideways and up or down, a different amount at every point: ripples, scan-line displacement, melting.
+
+Controls
+- **X AMT, Y AMT**: how far the X WARP and Y WARP signals push the picture. At full amount, white moves it one whole screen.
+- **X POS, Y POS**: a steady shift.
+- **WRAP**: on, the picture wraps around at the edges; off, it is black outside.
+
+Inputs
+- **X WARP, Y WARP**: the control signals, video or CV.
+- A CV jack under each knob. 5 V on X POS or Y POS shifts the picture by half a screen.
+- **R IN, G IN, B IN**: the picture. With only R IN patched, all three outputs carry it.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- A VCO in its V range into X WARP makes the picture wave like a flag. Noise into either makes it shatter.
+- Patch an audio envelope into the X AMT CV jack so the ripple grows with the music.
+- Each output re-draws everything patched into its input once more, so a long chain of Warp, Mirror, Soften and Edges modules gets expensive.
+
+<br clear="right">
+
+#### Mirror
+
+<img src="modules/Mirror.png" alt="Mirror panel" height="380" align="right">
+
+Mirrors any picture, or folds it into a kaleidoscope.
+
+Controls
+- **MODE**: left half mirrored to the right, top half mirrored to the bottom, top-left quarter mirrored four ways, or kaleidoscope.
+- **SEGS**: kaleidoscope segments, 2 to 16.
+- **SPIN**: turns the slice of picture that the kaleidoscope repeats.
+
+Inputs
+- A CV jack under each knob. MODE steps through its four positions over 0 to 5 V and responds to CV only.
+- **R IN, G IN, B IN**: with only R IN patched, all three outputs carry it.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Quad or a Dual VCO in SECONDS into SPIN keeps a kaleidoscope turning.
+
+<br clear="right">
+
+#### Perspective
+
+<img src="modules/Perspective.png" alt="Perspective panel" height="380" align="right">
+
+Puts a picture on surfaces in 3D space: a card you can tilt, a floor running to the horizon, a corridor, a tunnel, a cube or a ball. With nothing patched it draws its own grid. It also puts out depth and position signals, so you can build other patterns in the same perspective.
+
+Controls
+- **SCENE**: Card, Floor, Floor and ceiling, Corridor, Tunnel, Cube or Ball. The readout shows the name.
+- **TILT, TURN, ROLL**: rotate the card, cube or ball. In the other scenes they turn the viewer's head.
+- **ZOOM**: moves closer or further away. In the floor, corridor and tunnel scenes it works like a zoom lens.
+- **EDGES**: what lies outside the picture. From bottom to top: black, mirrored copies, repeated copies. Black with movement brings the picture round again every four lengths.
+- **SIZE**: the size of the picture on the surface. On the tunnel and ball it moves in steps, so that a whole number of pictures fits around.
+- **MOVE**: travels forwards or backwards through the scene. It spins the cube and ball, and scrolls the picture on the card.
+- **FOG**: how much the picture darkens with distance.
+- **RELIEF**: raises the bright parts of the picture off the surface. Card, Floor, and Floor and ceiling only.
+- **Right-click menu > Relief detail**: Fast, Normal or Fine. Fast uses the least GPU time but can show steps on steep edges.
+
+Inputs
+- A CV jack under each knob except SCENE. MOVE responds to CV only; the others also take video. TILT covers 90 degrees over 0 to 5 V, TURN and ROLL 180 degrees.
+- **R IN, G IN, B IN**: the picture. With only R IN patched it is monochrome.
+- **HEIGHT**: raises the surface by this signal instead of the picture's brightness. RELIEF sets how far.
+
+Outputs
+- **R, G, B**: the scene.
+- **X, Y**: ramps across and down each copy of the picture, following the surface.
+- **DEPTH**: white near the viewer, black far away.
+- **MASK**: white where there is a surface, black elsewhere.
+
+Tips
+- Patch X and Y into the H and V inputs of a module such as Shapes to draw its shape in perspective.
+- DEPTH into Palette's IN colours the scene by distance. DEPTH into Delay's TIME IN makes far parts lag behind near ones.
+- Use MASK as the key in Keyer to put the cube or ball over another picture.
+- The picture arrives one frame late, so you can patch Output's THRU jacks or this module's own outputs back into its inputs for a room of screens within screens.
+- RELIEF needs much more GPU time than the rest of the module. At 0 with nothing in its jack it costs nothing.
+
+<br clear="right">
 
 #### Soften
 
@@ -936,52 +1138,25 @@ Outputs
 
 <br clear="right">
 
-#### Warp
+#### Feedback
 
-<img src="modules/Warp.png" alt="Warp panel" height="380" align="right">
+<img src="modules/Feedback.png" alt="Feedback panel" height="380" align="right">
 
-Moves a whole picture, not just ramps. Two control signals push the picture sideways and up or down, a different amount at every point: ripples, scan-line displacement, melting.
-
-Controls
-- **X AMT, Y AMT**: how far the X WARP and Y WARP signals push the picture. At full amount, white moves it one whole screen.
-- **X POS, Y POS**: a steady shift.
-- **WRAP**: on, the picture wraps around at the edges; off, it is black outside.
-
-Inputs
-- **X WARP, Y WARP**: the control signals, video or CV.
-- A CV jack under each knob. 5 V on X POS or Y POS shifts the picture by half a screen.
-- **R IN, G IN, B IN**: the picture. With only R IN patched, all three outputs carry it.
-
-Outputs
-- **R, G, B**.
-
-Tips
-- A VCO in its V range into X WARP makes the picture wave like a flag. Noise into either makes it shatter.
-- Patch an audio envelope into the X AMT CV jack so the ripple grows with the music.
-- Each output re-draws everything patched into its input once more, so a long chain of Warp, Mirror, Soften and Edges modules gets expensive.
-
-<br clear="right">
-
-#### Mirror
-
-<img src="modules/Mirror.png" alt="Mirror panel" height="380" align="right">
-
-Mirrors any picture, or folds it into a kaleidoscope.
+Gives you the previous frame of the Output picture, optionally zoomed, rotated and shifted. Mixing it back into the picture makes video feedback.
 
 Controls
-- **MODE**: left half mirrored to the right, top half mirrored to the bottom, top-left quarter mirrored four ways, or kaleidoscope.
-- **SEGS**: kaleidoscope segments, 2 to 16.
-- **SPIN**: turns the slice of picture that the kaleidoscope repeats.
+- **ZOOM, ROTATE, X, Y**.
 
 Inputs
-- A CV jack under each knob. MODE steps through its four positions over 0 to 5 V and responds to CV only.
-- **R IN, G IN, B IN**: with only R IN patched, all three outputs carry it.
+- A CV for each.
 
 Outputs
-- **R, G, B**.
+- **R, G, B, Y** (luma).
 
 Tips
-- Quad or a Dual VCO in SECONDS into SPIN keeps a kaleidoscope turning.
+- Always lose a little brightness on the way round (Proc with gain below 1) or the screen fills up.
+- To mix it back in, combine it with the new picture using Combine (MAX keeps the brighter of the two) or Fader, and send the result to Output. See Feedback comet.
+- With more than one Output, Feedback returns the frames of the Output it leads to. If its signal reaches a second Output through the first one's THRU jacks, it still reads the first Output's picture.
 
 <br clear="right">
 
@@ -1010,85 +1185,6 @@ Tips
 
 <br clear="right">
 
-#### Perspective
-
-<img src="modules/Perspective.png" alt="Perspective panel" height="380" align="right">
-
-Puts a picture on surfaces in 3D space: a card you can tilt, a floor running to the horizon, a corridor, a tunnel, a cube or a ball. With nothing patched it draws its own grid. It also puts out depth and position signals, so you can build other patterns in the same perspective.
-
-Controls
-- **SCENE**: Card, Floor, Floor and ceiling, Corridor, Tunnel, Cube or Ball. The readout shows the name.
-- **TILT, TURN, ROLL**: rotate the card, cube or ball. In the other scenes they turn the viewer's head.
-- **ZOOM**: moves closer or further away. In the floor, corridor and tunnel scenes it works like a zoom lens.
-- **EDGES**: what lies outside the picture. From bottom to top: black, mirrored copies, repeated copies. Black with movement brings the picture round again every four lengths.
-- **SIZE**: the size of the picture on the surface. On the tunnel and ball it moves in steps, so that a whole number of pictures fits around.
-- **MOVE**: travels forwards or backwards through the scene. It spins the cube and ball, and scrolls the picture on the card.
-- **FOG**: how much the picture darkens with distance.
-- **RELIEF**: raises the bright parts of the picture off the surface. Card, Floor, and Floor and ceiling only.
-
-Inputs
-- A CV jack under each knob except SCENE. MOVE responds to CV only; the others also take video. TILT covers 90 degrees over 0 to 5 V, TURN and ROLL 180 degrees.
-- **R IN, G IN, B IN**: the picture. With only R IN patched it is monochrome.
-- **HEIGHT**: raises the surface by this signal instead of the picture's brightness. RELIEF sets how far.
-
-Outputs
-- **R, G, B**: the scene.
-- **X, Y**: ramps across and down each copy of the picture, following the surface.
-- **DEPTH**: white near the viewer, black far away.
-- **MASK**: white where there is a surface, black elsewhere.
-
-Tips
-- Patch X and Y into the H and V inputs of a module such as Shapes to draw its shape in perspective.
-- DEPTH into Palette's IN colours the scene by distance. DEPTH into Delay's TIME IN makes far parts lag behind near ones.
-- Use MASK as the key in Keyer to put the cube or ball over another picture.
-- The picture arrives one frame late, so you can patch Output's THRU jacks or this module's own outputs back into its inputs for a room of screens within screens.
-- RELIEF needs much more GPU time than the rest of the module. At 0 with nothing in its jack it costs nothing.
-
-<br clear="right">
-
-#### Rotate
-
-<img src="modules/Rotate.png" alt="Rotate panel" height="380" align="right">
-
-Rotates, zooms and shifts a pair of ramps.
-
-Controls
-- **ANGLE, ZOOM, X, Y**
-- **WRAP**: tile the result.
-
-Inputs
-- A CV jack under each knob; **H IN, V IN** (optional).
-
-Outputs
-- **H, V**.
-
-Tips
-- Feed its outputs to Shapes or Grid to turn, scale or tile what they draw.
-
-<br clear="right">
-
-#### Feedback
-
-<img src="modules/Feedback.png" alt="Feedback panel" height="380" align="right">
-
-Gives you the previous frame of the Output picture, optionally zoomed, rotated and shifted. Mixing it back into the picture makes video feedback.
-
-Controls
-- **ZOOM, ROTATE, X, Y**.
-
-Inputs
-- A CV for each.
-
-Outputs
-- **R, G, B, Y** (luma).
-
-Tips
-- Always lose a little brightness on the way round (Proc with gain below 1) or the screen fills up.
-- To mix it back in, combine it with the new picture using Combine (MAX keeps the brighter of the two) or Fader, and send the result to Output. See Feedback comet.
-- With more than one Output, Feedback returns the frames of the Output it leads to. If its signal reaches a second Output through the first one's THRU jacks, it still reads the first Output's picture.
-
-<br clear="right">
-
 #### Store
 
 <img src="modules/Store.png" alt="Store panel" height="380" align="right">
@@ -1109,39 +1205,6 @@ Outputs
 
 Tips
 - Its outputs are one frame late, so they can be patched back into its own inputs.
-
-<br clear="right">
-
-#### Source
-
-<img src="modules/Image.png" alt="Source panel" height="380" align="right">
-
-Plays a still image, a video file or an audio file.
-
-Controls
-- **ZOOM, X, Y**
-- **RATE**: playback speed, from paused through normal (1x) to 4x. For video, below 1x frames are held and above 1x frames are skipped. For audio it works like tape speed: the pitch goes up and down with it.
-- **LOOP / ONCE**: loop the file for ever, or play it once. Video holds its last frame; audio goes silent.
-- **Right-click menu**: Load image, video or audio, Restart, Clear.
-
-Inputs
-- A CV jack under each knob.
-- **RESTART**: a trigger starts the file again from the beginning. Audio restarts exactly on the trigger; for video see the tips.
-
-Outputs
-- **R, G, B, Y**.
-- **END**: goes high when a play-once file has finished, and low again when it restarts.
-- **AUD L, AUD R**: the sound of an audio file, up to 5 V either way. Mono files play on both. Patch them to your mixer, to Spectrum or Trace, or to Output's AUD L and AUD R so recordings have the sound.
-
-Tips
-- Video and audio files need ffmpeg installed. Video plays without its sound.
-- Audio files can be WAV, AIFF, FLAC, MP3, M4A, AAC, Ogg, Opus, WMA or CAF. They are held in memory (about 12 MB a minute, up to 90 minutes), so looping and restarting are instant. For loops with no gap use WAV, AIFF or FLAC; compressed formats often add a little silence at the end.
-- Audio plays with or without an Output module in the patch, and R, G, B and Y stay black. To see and hear a file, use a second Source for the picture.
-- To use a video's own sound, save it as an audio file and load that in a second Source. A trigger into both RESTART jacks starts them close together, but not frame-exact.
-- Video files are decoded at up to the size of the picture format, so a 4K file is sharp in a 4K patch. Decoding 4K at full speed takes a fast processor; if playback runs slow, use a smaller file.
-- Playback only runs forwards. Very high video rates depend on how fast the computer can decode the file.
-- A video restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
-- Patch END back into RESTART through a delay or a sequencer to replay the clip on your own schedule.
 
 <br clear="right">
 
@@ -1213,36 +1276,58 @@ Outputs
 - **Q** x3, **NOT** x3.
 
 Tips
-- Counter, Shift and Latch work on a grid of 96 steps (more with Logic detail in Output's menu) and use much more GPU time than other modules.
+- Counter, Shift and Latch work on a grid of 96 steps (more with Logic detail in Output's menu) and use more GPU time than most modules. They see their inputs as they were one frame ago.
 
 <br clear="right">
 
-### Sound and picture
+### Sound, rhythm and movement
 
-#### Scanner
+#### Spectrum
 
-<img src="modules/Scanner.png" alt="Scanner panel" height="380" align="right">
+<img src="modules/Spectrum.png" alt="Spectrum panel" height="380" align="right">
 
-Turns picture into sound. It reads the brightness along a line or a circle in the picture and plays that as one cycle of an audio wave, at a pitch you set.
+Listens to audio and puts out five envelopes, one per frequency band, for making a patch move with the music. Its outputs are ordinary CV.
 
 Controls
-- **X, Y, SIZE, ANGLE**: where the path is and how big.
-- **CIRCLE / LINE**: the shape of the path.
-- **PITCH**.
+- **GAIN**, **DECAY**.
 
 Inputs
-- **IN**: the picture signal to read.
-- A CV jack under **X, Y, SIZE** and **ANGLE**. 5 V on ANGLE is a full turn.
-- **V/OCT**.
+- **AUDIO**; a CV jack under each knob.
 
 Outputs
-- **AUDIO**: an ordinary audio signal for Rack's audio modules.
-- **PATH**: the path as a thin line, to mix into the picture so you can see what is being read.
+- **SUB, BASS, MID, HIGH, AIR** and **ALL**, each 0 to 5 V.
 
 Tips
-- Move the path over a busy picture with two LFOs and the tone shifts with what it crosses.
-- The wave has 64 points and is refreshed once per video frame, so the sound is deliberately rough.
-- It needs an Output module in the patch, like everything else.
+- Patch SUB to Shapes' SIZE for a shape that pumps with the kick.
+
+<br clear="right">
+
+#### Hits
+
+<img src="modules/Hits.png" alt="Hits panel" height="380" align="right">
+
+Listens to a track and sends a trigger on each kick, snare and hi-hat. It also keeps time from a tapped tempo. The outputs are ordinary voltages, and it uses no GPU time.
+
+Controls
+- **KICK, SNARE, HAT**: sensitivity. Turn one up if hits are missed, down if there are too many. The lights show the hits.
+- **TAP**: tap on the beat to set the tempo. The light blinks with the clock.
+- **BPM**: the tempo, set by tapping or by hand.
+- **RATE**: how often BEAT fires, from every 8 beats to 8 times a beat.
+
+Inputs
+- **AUDIO**: the track. The level hardly matters.
+- **IN**: a trigger or clock, one pulse per beat, in place of tapping.
+
+Outputs
+- **TRIG** x3: kick, snare and hat, 10 V for 10 ms.
+- **BEAT**: a trigger at the rate set by RATE.
+- **BAR**: a trigger with every fourth BEAT.
+- **RAMP**: rises from 0 to 5 V between BEAT triggers.
+
+Tips
+- It looks for sudden jumps in three frequency ranges: low, middle and high. Anything sharp in a range counts, so a plucked bass can fire KICK and a clap fires SNARE.
+- Triggers are short. Send them to Envelopes for flashes and swells, to Switcher to change scenes, or to Wipe to change pictures.
+- Triggers arrive about 10 ms after the hit, less than one video frame.
 
 <br clear="right">
 
@@ -1276,23 +1361,59 @@ Tips
 
 <br clear="right">
 
-#### Spectrum
+#### Motion
 
-<img src="modules/Spectrum.png" alt="Spectrum panel" height="380" align="right">
+<img src="modules/Motion.png" alt="Motion panel" height="380" align="right">
 
-Listens to audio and puts out five envelopes, one per frequency band, for making a patch move with the music. Its outputs are ordinary CV.
+Moves up to four points around the screen: circles, figure eights, bouncing off the edges and more. It can follow a clock. The outputs are ordinary voltages, and it uses no GPU time.
 
 Controls
-- **GAIN**, **DECAY**.
+- **PATH**: Circle, Figure eight, Bounce, Square, Side to side, Star, Wander or Jump.
+- **SPEED**: how long one trip takes, from 50 seconds to a fifth of a second. With a clock patched, it is the number of clocks per trip, from 64 to 1. The readout shows either.
+- **WIDTH, HEIGHT**: the size of the path. At 100% it reaches the edges. Turn left of centre to flip it.
+- **SPREAD**: spacing between the four points. Fully left they move together.
+- **GLIDE**: smooths corners and jumps.
 
 Inputs
-- **AUDIO**; a CV jack under each knob.
+- **CLOCK**: any clock or trigger.
+- **RESET**: back to the start of the path.
+- A CV jack under SPEED, WIDTH, HEIGHT and SPREAD.
 
 Outputs
-- **SUB, BASS, MID, HIGH, AIR** and **ALL**, each 0 to 5 V.
+- **X 1** to **X 4** and **Y 1** to **Y 4**: the positions, -5 to 5 V.
+- **EDGE**: a trigger when point 1 hits an edge (Bounce), turns a corner (Square, Star) or jumps (Jump), and once per trip on the other paths.
 
 Tips
-- Patch SUB to Shapes' SIZE for a shape that pumps with the kick.
+- Patch X 1 and Y 1 into the X and Y jacks of Shapes, with the X and Y knobs in the middle.
+- Jump and Wander are random but repeatable: RESET plays the same places again.
+- Patch EDGE into the trigger input of an envelope to flash on every bounce.
+
+<br clear="right">
+
+#### Scanner
+
+<img src="modules/Scanner.png" alt="Scanner panel" height="380" align="right">
+
+Turns picture into sound. It reads the brightness along a line or a circle in the picture and plays that as one cycle of an audio wave, at a pitch you set.
+
+Controls
+- **X, Y, SIZE, ANGLE**: where the path is and how big.
+- **CIRCLE / LINE**: the shape of the path.
+- **PITCH**.
+
+Inputs
+- **IN**: the picture signal to read.
+- A CV jack under **X, Y, SIZE** and **ANGLE**. 5 V on ANGLE is a full turn.
+- **V/OCT**.
+
+Outputs
+- **AUDIO**: an ordinary audio signal for Rack's audio modules.
+- **PATH**: the path as a thin line, to mix into the picture so you can see what is being read.
+
+Tips
+- Move the path over a busy picture with two LFOs and the tone shifts with what it crosses.
+- The wave has 64 points and is refreshed once per video frame, so the sound is deliberately rough.
+- It needs an Output module in the patch, like everything else.
 
 <br clear="right">
 
@@ -1816,6 +1937,36 @@ Things to try
 - Turn TIME to speed everything up.
 - Patch envelope 5 into Perspective's ROLL.
 
+### Four bouncers
+
+![Four bouncers output](patches/25-four-bouncers-out.jpg)
+
+![Four bouncers patch](patches/25-four-bouncers-rack.png)
+
+Patch file: [`25-four-bouncers.vcv`](patches/25-four-bouncers.vcv)
+
+Motion bounces four shapes around the screen, and Layers colours them and decides which is in front. EDGE fires an envelope that shifts all the colours each time the first shape hits an edge.
+
+Things to try
+- Turn PATH on Motion through the other paths.
+- Turn SPREAD to bunch the shapes together.
+- Flip ADD on Layers.
+
+### Wipes on the beat
+
+![Wipes on the beat output](patches/26-wipes-on-the-beat-out.jpg)
+
+![Wipes on the beat patch](patches/26-wipes-on-the-beat-rack.png)
+
+Patch file: [`26-wipes-on-the-beat.vcv`](patches/26-wipes-on-the-beat.vcv)
+
+Hits runs as a clock, with nothing in its AUDIO jack. BAR starts a wipe every four beats, back and forth between Palette rings and a green and blue gradient, and Motion picks a new shape for each one.
+
+Things to try
+- Tap a tempo on Hits, or patch a track into AUDIO and use the kick trigger for GO.
+- Turn TIME on Wipe for slower or faster changes.
+- Turn BORDER down and SOFT up for dissolving edges.
+
 ## Making a patch follow your music
 
 These use ordinary Rack modules alongside Theia, so there is no patch file for them.
@@ -1828,6 +1979,8 @@ These use ordinary Rack modules alongside Theia, so there is no patch file for t
 - **Record it.** Patch the same audio into Output's AUD L and AUD R inputs before pressing RECORD so the file has sound.
 
 ## If something looks wrong
+
+- **Sound drops out or the picture stutters.** Look at Engine > Threads in Rack's menu bar and set it to 1. Extra audio threads fight with the picture for the same processor cores, and when they lose, sound and picture both suffer. If a big patch needs more than one, stay well below the number of cores in your computer. It also helps to raise the block size in the Audio module, to 512 for example, and to pick a smaller format in Sync.
 
 - **Black screen and dark cables.** Check there is an Output module and that something is patched to its R input.
 - **"SHADER ERROR" under the screen.** Theia could not build the picture for this patch. The details are in Rack's log.txt; please report them with the patch.

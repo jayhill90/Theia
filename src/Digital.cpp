@@ -9,16 +9,40 @@ using namespace theia;
 Sequential logic in a shader. A counter or flip-flop at pixel x depends on every clock edge
 to its left, so these modules walk along the line (or column) in SCAN_STEPS samples up to the
 current pixel and replay the clock. That gives the logic a resolution of 1/SCAN_STEPS of the
-picture and costs SCAN_STEPS evaluations of whatever feeds the clock.
+picture. The clock and data inputs are first drawn into the module's picture memory as on/off
+values, and the walk reads that: SCAN_STEPS texture reads per pixel, however large the patch that
+feeds the clock is. The logic therefore sees its inputs as they were one frame ago.
 */
 
-/** Emits the scan loop. Inside `body`, `sp` is the sample position and `e` is 1.0 on a rising clock edge. */
-void scanLoop(Builder& b, const std::string& clk, const std::string& axis, const std::string& body) {
+/** For emitBuffer(): an input as on/off, taken at the walk's own sample point nearest to each pixel, so
+that the walk finds exactly what it would have found by evaluating the input itself. */
+std::string scanInput(Builder& b, TheiaModule* m, int input, const std::string& axis) {
+	if (!b.isConnected(m, input))
+		return "0.0";
+	std::string n = string::f("%d.0", b.scanSteps);
+	std::string q = b.shared(m, "snap" + axis, "vec2", [&]() {
+		return "mix(vec2((floor(p.x * " + n + ") + 0.5) / " + n + ", p.y), vec2(p.x, (floor(p.y * " + n + ") + 0.5) / " + n + "), " + axis + ")";
+	});
+	return "step(0.5, " + b.func(m, input) + "(" + q + "))";
+}
+
+/** The module's stored inputs as `vec4 f(vec2 p)`. */
+std::string scanMemory(Builder& b, TheiaModule* m) {
+	std::string s = b.bufferSampler(m);
+	std::string n = string::f("mem%d", b.counter++);
+	b.funcDecl += "vec4 " + n + "(vec2 q) { return texture2D(" + s + ", vec2(q.x, 1.0 - q.y)); }\n";
+	return n;
+}
+
+/** Emits the scan loop over the stored inputs `mem`; `clk` picks the clock from the sample `m`.
+Inside `body`, `sp` is the sample position, `m` the stored inputs there and `e` is 1.0 on a rising clock edge. */
+void scanLoop(Builder& b, const std::string& mem, const std::string& clk, const std::string& axis, const std::string& body) {
 	int id = b.counter++;
+	b.cost += 0.25 * b.scanSteps;
 	std::string s = string::f("  float pc%d = 0.0;\n  float lim%d = mix(p.x, p.y, ", id, id) + axis + ");\n";
 	s += string::f("  for (int i = 0; i < %d; i++) {\n    float sx = (float(i) + 0.5) / %d.0;\n    if (sx > lim%d) break;\n", b.scanSteps, b.scanSteps, id);
 	s += "    vec2 sp = mix(vec2(sx, p.y), vec2(p.x, sx), " + axis + ");\n";
-	s += "    float c = step(0.5, " + clk + "(sp));\n";
+	s += "    vec4 m = " + mem + "(sp);\n    float c = step(0.5, " + clk + ");\n";
 	s += string::f("    float e = c * (1.0 - pc%d);\n", id) + body + string::f("    pc%d = c;\n  }\n", id);
 	b.raw(s);
 }
@@ -63,7 +87,7 @@ struct Logic : TheiaModule {
 
 struct LogicWidget : TheiaWidget {
 	LogicWidget(Logic* module) {
-		begin(module, 6, "LOGIC", ACC_PROC);
+		begin(module, 6, "LOGIC", ACC_LOGIC);
 		in(col(0, 2), 28.f, Logic::A_INPUT, "A");
 		in(col(1, 2), 28.f, Logic::B_INPUT, "B");
 		divider(38.f);
@@ -100,17 +124,23 @@ struct Counter : TheiaModule {
 		initTaps();
 	}
 
+	bool hasBuffer() override {
+		return inputs[CLK_INPUT].isConnected();
+	}
+	std::string emitBuffer(Builder& b) override {
+		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, RESET_INPUT, b.par(this, AXIS_PARAM)) + ", 0.0)";
+	}
+
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
 		std::string v = b.shared(this, "v", "float", [&]() {
-			std::string fc = b.func(this, CLK_INPUT);
-			std::string fr = b.isConnected(this, RESET_INPUT) ? b.func(this, RESET_INPUT) : "";
+			std::string mem = scanMemory(b, this);
 			std::string n = b.tmp("0.0");
 			std::string body = "    " + n + " += e;\n";
-			if (!fr.empty())
-				body += "    " + n + " *= 1.0 - step(0.5, " + fr + "(sp));\n";
-			scanLoop(b, fc, b.par(this, AXIS_PARAM), body);
+			if (b.isConnected(this, RESET_INPUT))
+				body += "    " + n + " *= 1.0 - step(0.5, m.g);\n";
+			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), body);
 			return "mix(mod(" + n + ", 16.0), mod(16.0 - mod(" + n + ", 16.0), 16.0), " + b.par(this, DIR_PARAM) + ")";
 		});
 		switch (o) {
@@ -125,7 +155,7 @@ struct Counter : TheiaModule {
 
 struct CounterWidget : TheiaWidget {
 	CounterWidget(Counter* module) {
-		begin(module, 8, "COUNTER", ACC_PROC);
+		begin(module, 8, "COUNTER", ACC_LOGIC);
 		sw2(col(0, 2), 26.f, Counter::DIR_PARAM, "DOWN");
 		label(col(0, 2), 32.f, "UP", 7.5f);
 		axisSwitch(this, col(1, 2), 26.f, Counter::AXIS_PARAM);
@@ -163,14 +193,20 @@ struct Shift : TheiaModule {
 		initTaps();
 	}
 
+	bool hasBuffer() override {
+		return inputs[CLK_INPUT].isConnected();
+	}
+	std::string emitBuffer(Builder& b) override {
+		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, DATA_INPUT, b.par(this, AXIS_PARAM)) + ", 0.0)";
+	}
+
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
 		std::string q = b.shared(this, "q", "vec4", [&]() {
-			std::string fc = b.func(this, CLK_INPUT);
-			std::string d = b.isConnected(this, DATA_INPUT) ? "step(0.5, " + b.func(this, DATA_INPUT) + "(sp))" : "0.0";
+			std::string mem = scanMemory(b, this);
 			std::string st = b.tmp("vec4(0.0)", "vec4");
-			scanLoop(b, fc, b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec4(" + d + ", " + st + ".xyz), e);\n");
+			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec4(step(0.5, m.g), " + st + ".xyz), e);\n");
 			return st;
 		});
 		static const char* ch[4] = {".x", ".y", ".z", ".w"};
@@ -182,7 +218,7 @@ struct Shift : TheiaModule {
 
 struct ShiftWidget : TheiaWidget {
 	ShiftWidget(Shift* module) {
-		begin(module, 8, "SHIFT", ACC_PROC);
+		begin(module, 8, "SHIFT", ACC_LOGIC);
 		axisSwitch(this, col(0, 1), 26.f, Shift::AXIS_PARAM);
 		in(col(0, 2), 50.f, Shift::CLK_INPUT, "CLOCK");
 		in(col(1, 2), 50.f, Shift::DATA_INPUT, "DATA");
@@ -217,16 +253,23 @@ struct Latch : TheiaModule {
 		initTaps();
 	}
 
+	bool hasBuffer() override {
+		return inputs[CLK_INPUT].isConnected();
+	}
+	std::string emitBuffer(Builder& b) override {
+		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, D_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, D_INPUT + 1, b.par(this, AXIS_PARAM)) + ")";
+	}
+	std::string emitBufferAlpha(Builder& b) override {
+		return scanInput(b, this, D_INPUT + 2, b.par(this, AXIS_PARAM));
+	}
+
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
 		std::string q = b.shared(this, "q", "vec3", [&]() {
-			std::string fc = b.func(this, CLK_INPUT);
-			std::string d[3];
-			for (int i = 0; i < 3; i++)
-				d[i] = b.isConnected(this, D_INPUT + i) ? "step(0.5, " + b.func(this, D_INPUT + i) + "(sp))" : "0.0";
+			std::string mem = scanMemory(b, this);
 			std::string st = b.tmp("vec3(0.0)", "vec3");
-			scanLoop(b, fc, b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec3(" + d[0] + ", " + d[1] + ", " + d[2] + "), e);\n");
+			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", step(vec3(0.5), m.gba), e);\n");
 			return st;
 		});
 		static const char* ch[3] = {".x", ".y", ".z"};
@@ -238,7 +281,7 @@ struct Latch : TheiaModule {
 
 struct LatchWidget : TheiaWidget {
 	LatchWidget(Latch* module) {
-		begin(module, 8, "LATCH", ACC_PROC);
+		begin(module, 8, "LATCH", ACC_LOGIC);
 		in(col(0, 3), 27.f, Latch::CLK_INPUT, "CLOCK");
 		axisSwitch(this, col(2, 3), 27.f, Latch::AXIS_PARAM);
 		divider(38.f);
@@ -410,7 +453,7 @@ struct Store : TheiaModule {
 	}
 
 	std::string emitBuffer(Builder& b) override {
-		std::string self = b.sampler([this]() { return bufferTex; });
+		std::string self = b.bufferSampler(this);
 		std::string r = b.in(this, R_INPUT);
 		std::string g = r, bl = r;
 		if (b.isConnected(this, G_INPUT) || b.isConnected(this, B_INPUT)) {
@@ -431,7 +474,7 @@ struct Store : TheiaModule {
 
 	std::string emit(Builder& b, int o) override {
 		std::string c = b.shared(this, "c", "vec3", [&]() {
-			std::string s = b.sampler([this]() { return bufferTex; });
+			std::string s = b.bufferSampler(this);
 			std::string m = b.tmp("clamp(" + b.par(this, MOSAIC_PARAM) + " + " + b.in(this, MOSAIC_INPUT) + ", 0.0, 1.0)");
 			// block size 1..96 px
 			std::string px = b.uni([this]() { return pixelScale; });

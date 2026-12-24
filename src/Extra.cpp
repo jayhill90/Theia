@@ -315,7 +315,7 @@ struct Edges : TheiaModule {
 		int i = clamp(o, 0, 2);
 		if (!b.isConnected(this, IN_INPUT + i))
 			return "0.0";
-		std::string f = b.func(this, IN_INPUT + i);
+		std::string f = b.func(this, IN_INPUT + i, 5);
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string wd = b.tmp("clamp(" + b.par(this, WIDTH_PARAM) + " + " + b.in(this, CV_INPUT) + ", 0.0, 1.0)");
 			std::string k = "0.04 * " + wd + " * " + wd;
@@ -387,7 +387,7 @@ struct Color : TheiaModule {
 
 struct ColorWidget : TheiaWidget {
 	ColorWidget(Color* module) {
-		begin(module, 8, "COLOR", ACC_COL);
+		begin(module, 8, "COLOR", ACC_GEN);
 		sw2(col(0, 1), 23.f, Color::MODE_PARAM, "HSB");
 		label(col(0, 1), 29.f, "RGB", 6.f, COL_DIM);
 		smallKnob(col(0, 3), 44.f, Color::A_PARAM, "R / H");
@@ -469,7 +469,7 @@ struct Keyer : TheiaModule {
 
 struct KeyerWidget : TheiaWidget {
 	KeyerWidget(Keyer* module) {
-		begin(module, 12, "KEYER", ACC_COL);
+		begin(module, 12, "KEYER", ACC_PROC);
 		// one left column for the key controls, three evenly spaced columns for everything colour
 		const float x0 = 8.5f;
 		const float xs[3] = {24.9f, 39.1f, 53.3f};
@@ -610,7 +610,7 @@ struct Bits : TheiaModule {
 
 struct BitsWidget : TheiaWidget {
 	BitsWidget(Bits* module) {
-		begin(module, 8, "BITS", ACC_PROC);
+		begin(module, 8, "BITS", ACC_SHAPE);
 		label(col(0, 1), 16.f, "SIGNAL > BITS", 6.5f, COL_DIM);
 		in(col(0, 1), 29.f, Bits::IN_INPUT, "IN");
 		out(col(0, 3), 48.f, Bits::B2_OUTPUT, "4");
@@ -717,7 +717,7 @@ struct Slices : TheiaModule {
 
 struct SlicesWidget : TheiaWidget {
 	SlicesWidget(Slices* module) {
-		begin(module, 8, "SLICES", ACC_PROC);
+		begin(module, 8, "SLICES", ACC_SHAPE);
 		knob(col(0, 2), 27.f, Slices::SHIFT_PARAM, "SHIFT");
 		knob(col(1, 2), 27.f, Slices::SOFT_PARAM, "SOFT");
 		in(col(0, 3), 46.f, Slices::SHIFT_INPUT, "CV");

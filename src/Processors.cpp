@@ -201,7 +201,7 @@ struct Scale : TheiaModule {
 
 struct ScaleWidget : TheiaWidget {
 	ScaleWidget(Scale* module) {
-		begin(module, 8, "SCALE", ACC_PROC);
+		begin(module, 8, "SCALE", ACC_SHAPE);
 		label(col(0, 3), 17.f, "IN", 7.f, COL_DIM);
 		label(col(1, 3), 15.5f, "0-5", 6.f, COL_DIM);
 		label(col(1, 3), 18.f, "+/-5", 6.f, COL_DIM);
@@ -257,7 +257,7 @@ struct Matrix : TheiaModule {
 
 struct MatrixWidget : TheiaWidget {
 	MatrixWidget(Matrix* module) {
-		begin(module, 12, "MATRIX", ACC_COL);
+		begin(module, 12, "MATRIX", ACC_PROC);
 		static const char* names[3] = {"A", "B", "C"};
 		for (int i = 0; i < 3; i++)
 			label(col(i, 4), 19.f, names[i], 8.f, COL_DIM);
@@ -352,7 +352,7 @@ struct Folds : TheiaModule {
 
 struct FoldsWidget : TheiaWidget {
 	FoldsWidget(Folds* module) {
-		begin(module, 10, "FOLDS", ACC_PROC);
+		begin(module, 10, "FOLDS", ACC_SHAPE);
 		for (int i = 0; i < 3; i++) {
 			float y = 30.f + 30.f * i;
 			smallKnob(col(0, 4), y, Folds::GAIN_PARAM + i, "FOLD");
@@ -396,7 +396,7 @@ struct Curves : TheiaModule {
 
 struct CurvesWidget : TheiaWidget {
 	CurvesWidget(Curves* module) {
-		begin(module, 8, "CURVES", ACC_PROC);
+		begin(module, 8, "CURVES", ACC_SHAPE);
 		for (int i = 0; i < 3; i++) {
 			float y = 30.f + 30.f * i;
 			smallKnob(colM(0, 4), y, Curves::CURVE_PARAM + i, "CURVE");
@@ -462,7 +462,7 @@ struct Compare : TheiaModule {
 
 struct CompareWidget : TheiaWidget {
 	CompareWidget(Compare* module) {
-		begin(module, 8, "COMPARE", ACC_PROC);
+		begin(module, 8, "COMPARE", ACC_SHAPE);
 		for (int i = 0; i < 3; i++) {
 			float y = 28.f + 24.f * i;
 			smallKnob(colM(0, 4), y, Compare::THRESH_PARAM + i, "THR");
@@ -514,7 +514,7 @@ struct Poster : TheiaModule {
 
 struct PosterWidget : TheiaWidget {
 	PosterWidget(Poster* module) {
-		begin(module, 8, "POSTER", ACC_COL);
+		begin(module, 8, "POSTER", ACC_SHAPE);
 		knob(col(0, 2), 27.f, Poster::LEVELS_PARAM, "LEVELS");
 		in(col(1, 2), 27.f, Poster::CV_INPUT, "CV", BIG_DY);
 		divider(40.f);
@@ -556,7 +556,7 @@ struct Rectify : TheiaModule {
 
 struct RectifyWidget : TheiaWidget {
 	RectifyWidget(Rectify* module) {
-		begin(module, 8, "RECTIFY", ACC_PROC);
+		begin(module, 8, "RECTIFY", ACC_SHAPE);
 		for (int i = 0; i < 3; i++) {
 			float y = 32.f + 30.f * i;
 			in(col(0, 3), y, Rectify::A_INPUT + i, "A");

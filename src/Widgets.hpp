@@ -7,12 +7,14 @@ static const NVGcolor COL_PANEL = nvgRGB(0x1b, 0x1c, 0x22);
 static const NVGcolor COL_TEXT = nvgRGB(0xd8, 0xd9, 0xe0);
 static const NVGcolor COL_DIM = nvgRGB(0x8a, 0x8c, 0x99);
 static const NVGcolor COL_PLATE = nvgRGB(0x3a, 0x3d, 0x4a);
-// accents by family
-static const NVGcolor ACC_SYS = nvgRGB(0xff, 0xc8, 0x3d);   // sync / output
+// accents, one per category of modules
+static const NVGcolor ACC_SYS = nvgRGB(0xff, 0xc8, 0x3d);   // system, sound
 static const NVGcolor ACC_GEN = nvgRGB(0x4d, 0xd0, 0xe1);   // generators
-static const NVGcolor ACC_PROC = nvgRGB(0xb3, 0x88, 0xff);  // processors
+static const NVGcolor ACC_PROC = nvgRGB(0xb3, 0x88, 0xff);  // mixing and keying
+static const NVGcolor ACC_SHAPE = nvgRGB(0xff, 0x9d, 0x52); // shaping
+static const NVGcolor ACC_LOGIC = nvgRGB(0x6f, 0xa8, 0xff); // digital logic
 static const NVGcolor ACC_COL = nvgRGB(0xff, 0x6e, 0x8a);   // colour
-static const NVGcolor ACC_SPACE = nvgRGB(0x7c, 0xe3, 0x8b); // spatial / sources
+static const NVGcolor ACC_SPACE = nvgRGB(0x7c, 0xe3, 0x8b); // spatial and memory
 
 inline std::shared_ptr<window::Font> uiFont() {
 	return APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));

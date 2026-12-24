@@ -19,6 +19,12 @@ struct Perspective : TheiaModule {
 
 	// UI thread. Distance travelled in pictures, kept within 4 because every tiling repeats after 1, 2 or 4.
 	double pos = 0.0;
+	/** Steps taken to find the raised surface: fast, normal, fine. */
+	int detail = 1;
+	int reliefSteps() {
+		static const int steps[3] = {16, 32, 64};
+		return steps[clamp(detail, 0, 2)];
+	}
 	int64_t last = -1;
 
 	static const char* sceneName(int s) {
@@ -78,7 +84,7 @@ struct Perspective : TheiaModule {
 	}
 
 	int variant() override {
-		return 1 + scene() * 2 + (hasRelief() ? 1 : 0);
+		return 1 + scene() * 4 + (hasRelief() ? 1 + clamp(detail, 0, 2) : 0);
 	}
 
 	void frame(const FrameInfo& fi) override {
@@ -87,6 +93,16 @@ struct Perspective : TheiaModule {
 			pos -= 4.0 * std::floor(pos / 4.0);
 		}
 		last = fi.frame;
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "reliefDetail", json_integer(detail));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		if (json_t* j = json_object_get(rootJ, "reliefDetail"))
+			detail = clamp((int) json_integer_value(j), 0, 2);
 	}
 
 	bool hasBuffer() override {
@@ -188,16 +204,17 @@ struct Perspective : TheiaModule {
 					c += "  " + m + " *= 1.0 - smoothstep(35.0, 58.0, " + t + " * length(" + D + "));\n"; // soft horizon
 				if (hasRelief()) {
 					// March down through the layer the relief can occupy, then close in on the surface.
-					std::string tex = b.sampler([this]() { return bufferTex; });
+					std::string tex = b.bufferSampler(this);
 					bool have = hasBuffer();
+					b.cost += 0.5 * reliefSteps();
 					std::string H = v("H"), t0 = v("ta"), dt = v("dt"), q = v("q"), hh = v("hh"), i = v("i");
 					c += "  float " + H + " = 0.4 * clamp(" + cvPar(b, RELIEF_PARAM, RELIEF_INPUT) + ", 0.0, 1.0)" + (s == CARD ? "" : " * (1.0 - smoothstep(4.0, 16.0, " + t + " * length(" + D + ")))") + ";\n";
 					c += "  " + H + " = min(" + H + ", 0.9 * " + O + ".y);\n"; // the viewer stays above it
 					c += "  float " + t0 + " = max((" + H + " - " + O + ".y) / " + D + ".y, 0.0);\n";
-					c += "  float " + dt + " = (" + t + " - " + t0 + ") / 64.0;\n";
+					c += "  float " + dt + " = (" + t + " - " + t0 + string::f(") / %d.0;\n", reliefSteps());
 					c += "  float " + hh + " = 0.0;\n  vec3 " + q + ";\n";
 					std::string sample = "    " + q + " = " + O + " + " + D + " * " + t0 + ";\n    " + hh + " = " + (have ? lookup(b, tex, map(q), v("w"), -1.0f) + ".a" : std::string("0.0")) + ";\n";
-					c += "  for (int " + i + " = 0; " + i + " < 64; " + i + "++) {\n" + sample + "    if (" + q + ".y <= " + H + " * " + hh + ") break;\n    " + t0 + " += " + dt + ";\n  }\n";
+					c += "  for (int " + i + " = 0; " + i + string::f(" < %d; ", reliefSteps()) + i + "++) {\n" + sample + "    if (" + q + ".y <= " + H + " * " + hh + ") break;\n    " + t0 + " += " + dt + ";\n  }\n";
 					c += "  for (int " + i + " = 0; " + i + " < 5; " + i + "++) {\n    " + dt + " *= 0.5;\n" + sample + "    " + t0 + " += " + q + ".y <= " + H + " * " + hh + " ? -" + dt + " : " + dt + ";\n  }\n";
 					c += "  " + t + " = " + t0 + ";\n";
 				}
@@ -298,7 +315,7 @@ struct Perspective : TheiaModule {
 			// objects only darken behind their middle, so a flat card keeps its brightness
 			std::string shade = cover + " * pow(clamp(" + h + ".z" + (isObject() ? " * 2.0" : "") + ", 0.0001, 1.0), 1.6 * clamp(" + cvPar(b, FOG_PARAM, FOG_INPUT) + ", 0.0, 1.0))";
 			if (hasPicture(b)) {
-				std::string s = b.sampler([this]() { return bufferTex; });
+				std::string s = b.bufferSampler(this);
 				return "texture2D(" + s + ", " + q + ").rgb * " + shade;
 			}
 			// nothing patched: a grid, four cells to a picture, fading to its average where the lines get too fine
@@ -338,6 +355,17 @@ struct PerspectiveWidget : TheiaWidget {
 		static const char* outs[7] = {"R", "G", "B", "X", "Y", "DEPTH", "MASK"};
 		for (int i = 0; i < 7; i++)
 			out(colM(i, 7, 1.f), 107.f, Perspective::R_OUTPUT + i, outs[i]);
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		TheiaWidget::appendContextMenu(menu);
+		Perspective* m = dynamic_cast<Perspective*>(module);
+		if (!m)
+			return;
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("Relief detail", {"Fast (least GPU time)", "Normal", "Fine (most GPU time)"},
+			[m]() { return (size_t) m->detail; },
+			[m](size_t i) { m->detail = (int) i; }));
 	}
 };
 

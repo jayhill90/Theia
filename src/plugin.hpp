@@ -61,3 +61,7 @@ extern Model* modelTitles;
 extern Model* modelPower;
 extern Model* modelPerspective;
 extern Model* modelEnvelopes;
+extern Model* modelWipe;
+extern Model* modelLayers;
+extern Model* modelHits;
+extern Model* modelMotion;

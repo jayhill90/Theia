@@ -8,15 +8,6 @@ using namespace theia;
 
 static const std::string ASPECT_RATIO = "(uRes.x / uRes.y)";
 
-/** Which input feeds colour channel `ch` of a group starting at `base`: its own jack, or R when only R is patched. -1 = nothing. */
-static int rgbSource(Builder& b, TheiaModule* m, int base, int ch) {
-	if (b.isConnected(m, base + ch))
-		return base + ch;
-	if (ch > 0 && b.isConnected(m, base) && !b.isConnected(m, base + 1) && !b.isConnected(m, base + 2))
-		return base;
-	return -1;
-}
-
 // ---------------------------------------------------------------- Warp (moves any picture by two control signals)
 
 struct Warp : TheiaModule {
@@ -333,7 +324,7 @@ struct Switcher : TheiaModule {
 
 struct SwitcherWidget : TheiaWidget {
 	SwitcherWidget(Switcher* module) {
-		begin(module, 12, "SWITCHER", ACC_COL);
+		begin(module, 12, "SWITCHER", ACC_PROC);
 		smallKnob(col(0, 4), 26.f, Switcher::SEL_PARAM, "SCENE");
 		smallKnob(col(1, 4), 26.f, Switcher::LENGTH_PARAM, "LENGTH");
 		smallKnob(col(3, 4), 26.f, Switcher::FADE_PARAM, "FADE");
@@ -385,12 +376,13 @@ struct Vector : TheiaModule {
 		if (!b.isConnected(this, X_INPUT) && !b.isConnected(this, Y_INPUT))
 			return "0.0";
 		// one video frame of both signals, drawn as 96 joined points
-		std::string fx = b.isConnected(this, X_INPUT) ? b.func(this, X_INPUT) : "";
-		std::string fy = b.isConnected(this, Y_INPUT) ? b.func(this, Y_INPUT) : "";
+		std::string fx = b.isConnected(this, X_INPUT) ? b.func(this, X_INPUT, 97) : "";
+		std::string fy = b.isConnected(this, Y_INPUT) ? b.func(this, Y_INPUT, 97) : "";
 		std::string gain = b.tmp("0.5 * max(" + b.par(this, GAIN_PARAM) + " + 4.0 * " + b.in(this, GAIN_INPUT) + ", 0.0)");
 		std::string off = b.tmp("0.5 * (1.0 - " + b.par(this, RANGE_PARAM) + ")");
 		std::string d = b.tmp("1000.0");
 		int id = b.counter++;
+		b.cost += 24.0;
 		std::string s = string::f("  vec2 vq%d = (p - 0.5) * vec2(", id) + ASPECT_RATIO + ", -1.0);\n";
 		s += string::f("  vec2 vp%d = vec2(0.0);\n  for (int i = 0; i <= 96; i++) {\n    float vt = float(i) / 96.0;\n", id);
 		s += "    vec2 vv = (vec2(" + (fx.empty() ? std::string("0.0") : fx + "(vec2(vt, vt))") + ", " + (fy.empty() ? std::string("0.0") : fy + "(vec2(vt, vt))") + ") - " + off + ") * " + gain + ";\n";
@@ -547,6 +539,7 @@ struct Scanner : TheiaModule {
 		// distance from this pixel to the path, drawn as 48 joined segments
 		std::string d = b.tmp("1000.0");
 		int id = b.counter++;
+		b.cost += 12.0;
 		std::string s = string::f("  vec2 sp%d = vec2(0.0);\n  for (int i = 0; i <= 48; i++) {\n", id);
 		s += string::f("    vec2 sq%d = (", id) + path(b, "(float(i) / 48.0)") + " - p) * vec2(" + ASPECT_RATIO + ", 1.0);\n";
 		s += string::f("    if (i > 0) {\n      vec2 sb = sq%d - sp%d;\n", id, id);

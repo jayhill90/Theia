@@ -6,7 +6,7 @@ The name comes from Greek mythology: Theia is the Titaness associated with sight
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and twenty-four example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and twenty-six example patches you can open in Rack.
 
 ## Examples
 
@@ -33,68 +33,111 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 - **Time:** frames are locked to the audio engine's sample clock. **Sync** sets the format and gives you frame-locked CV (frame pulse, frame ramp, 1 V/oct of the frame rate) so audio oscillators can be tuned or hard-synced to the picture.
 - **Cable loops** between video modules are broken with black. For video feedback use **Feedback**, which returns the previous output frame, or **Store**, whose outputs are one frame late.
 - Every patched video output also carries a voltage: its signal scanned corner to corner once per frame, 5 V = white. This needs an Output module in the patch.
-- Counter, Shift and Latch replay their clock along each line (or column) in 96 steps (192 or 384 from Output's right-click menu), so they are blocky by nature and cost more GPU time than other modules.
+- Counter, Shift, Latch and the video clock inputs of Dual VCO replay their clock along each line (or column) in 96 steps (192 or 384 from Output's menu). They read a stored copy of their inputs, so they see the clock as it was one frame ago and their cost does not grow with the patch in front of them.
 - **One cable for colour:** when only the R input of a colour module is patched, from the R output of another colour module, G and B follow. It is on for newly added modules and off in patches saved before 2.3; each module has a switch in its right-click menu.
 
 ## Modules
+
+Rack's module browser shows the modules in this order when the search box is empty: pick **Theia** in its Brand menu. (With text in the search box, Rack sorts by its own search score.) The colour is the stripe on the panel.
+
+### System (yellow)
 
 | Module | Function |
 |---|---|
 | [Sync](docs/manual.md#sync) | Format master (720p, 1080p, 1440p, 4K, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
 | [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, sharing to other apps (Spout / Syphon), recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
+
+### Generators (cyan)
+
+| Module | Function |
+|---|---|
 | [Ramps](docs/manual.md#ramps) | H and V ramps, inverted and triangle versions, phase shift. |
 | [VCO](docs/manual.md#vco) | Video oscillator: low, vertical (frame-rate) and horizontal (line-rate) ranges; free, V or H sync; sine, triangle, ramp, pulse. FM input: CV changes frequency, video modulates phase. |
 | [Dual VCO](docs/manual.md#dual-vco) | Two wide-range oscillators, each with eight range and sync modes (locked or free horizontal and vertical bands, seconds, frames), a clock input and square, sine, parabola, double ramp and triangle outputs. |
 | [Quad](docs/manual.md#quad) | Quadrature oscillator, four phases. |
-| [Fader](docs/manual.md#fader) | Crossfader / VCA. With a key as CV it is a keyer. |
-| [Proc](docs/manual.md#proc) | Gain, bias, invert, clip. |
-| [Key](docs/manual.md#key) | Hard / soft key generator. |
-| [Multiply](docs/manual.md#multiply) | Four-quadrant multiplier. |
-| [Scale](docs/manual.md#scale) | Quad CV range converter. |
-| [Matrix](docs/manual.md#matrix) | 3x3 matrix mixer / colourizer. |
-| [Sum](docs/manual.md#sum) | Dual summing and distribution amplifier: three adding inputs, one subtracting input and three outputs per section; B starts from A's sum. |
-| [Combine](docs/manual.md#combine) | Min, max, sum, difference. |
-| [Nonlinear](docs/manual.md#nonlinear) | Fixed nonlinear functions: analog logic on grey levels (minimum, maximum, absolute difference, intersection, clip), a rectifier (mirror, darks, lights) and gamma (square and log), with negative switches. |
-| [Folds](docs/manual.md#folds) | Triple wave folder. |
-| [Curves](docs/manual.md#curves) | Triple exp / log shaper. |
-| [Compare](docs/manual.md#compare) | Triple comparator with AND, OR, XOR. |
-| [Poster](docs/manual.md#poster) | Triple posterizer, 2 to 8 levels. |
-| [Rectify](docs/manual.md#rectify) | Triple full-wave rectifier with 2:1 mix. |
-| [Proc Amp](docs/manual.md#proc-amp) | Brightness, contrast, saturation, hue on RGB. |
-| [Component](docs/manual.md#component) | RGB to YPbPr and back. |
-| [Soften](docs/manual.md#soften) | Horizontal softener / edge enhancer. |
-| [Bent](docs/manual.md#bent) | Overdriven, misbehaving enhancer. |
-| [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
-| [Source](docs/manual.md#source) | Still image, video file or audio file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Audio plays through its own left and right jacks. Video and audio need ffmpeg; video plays without its sound. |
+| [Drift](docs/manual.md#drift) | Ramps that scroll at a set speed. |
 | [Polar](docs/manual.md#polar) | Angle and radius ramps with movable centre and repeats. |
 | [Shapes](docs/manual.md#shapes) | Diamond-to-circle-to-square shape with soft edge and gradient; accepts external ramps. |
-| [Drift](docs/manual.md#drift) | Ramps that scroll at a set speed. |
-| [Rotate](docs/manual.md#rotate) | Rotates, zooms and shifts a ramp pair (feed its outputs to Shapes or anything position-driven). |
-| [Edges](docs/manual.md#edges) | Triple high-pass filter / edge extractor. |
 | [Color](docs/manual.md#color) | Flat colour source, RGB or HSB knobs. |
-| [Keyer](docs/manual.md#keyer) | Luma, chroma or external key, RGB foreground over RGB background. |
 | [Noise](docs/manual.md#noise) | Static: grey noise, snow and line noise with grain, rate and density. |
-| [Bits](docs/manual.md#bits) | 3-bit digitizer with separate bit outputs, and the reverse. |
+| [Grid](docs/manual.md#grid) | Low-resolution bit patterns (XOR, AND, rings and animated variants) plus stepped ramps for pixelating anything position-driven. |
+| [Pattern](docs/manual.md#pattern) | Test patterns: colour bars, grey steps, grid, checkerboard, ramps. |
 | [Trace](docs/manual.md#trace) | Draws audio, CV or video as a waveform line or fill. |
+| [Vector](docs/manual.md#vector) | Draws two audio, CV or video signals against each other (Lissajous figures). |
+| [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
+| [Source](docs/manual.md#source) | Still image, video file or audio file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Audio plays through its own left and right jacks. Video and audio need ffmpeg; video plays without its sound. |
+
+### Mixing and keying (purple)
+
+| Module | Function |
+|---|---|
+| [Fader](docs/manual.md#fader) | Crossfader / VCA. With a key as CV it is a keyer. |
+| [Proc](docs/manual.md#proc) | Gain, bias, invert, clip. |
+| [Sum](docs/manual.md#sum) | Dual summing and distribution amplifier: three adding inputs, one subtracting input and three outputs per section; B starts from A's sum. |
+| [Combine](docs/manual.md#combine) | Min, max, sum, difference. |
+| [Multiply](docs/manual.md#multiply) | Four-quadrant multiplier. |
+| [Matrix](docs/manual.md#matrix) | 3x3 matrix mixer / colourizer. |
+| [Key](docs/manual.md#key) | Hard / soft key generator. |
+| [Keyer](docs/manual.md#keyer) | Luma, chroma or external key, RGB foreground over RGB background. |
+| [Switcher](docs/manual.md#switcher) | Four RGB scenes, stepped by a clock or CV, with crossfade. |
+| [Wipe](docs/manual.md#wipe) | Moves between two colour pictures behind sixteen shapes, with borders, soft edges and a timed GO button. |
+| [Layers](docs/manual.md#layers) | Stacks four shapes in their own colours, front to back, over a background picture. |
+
+### Shaping (orange)
+
+| Module | Function |
+|---|---|
+| [Scale](docs/manual.md#scale) | Quad CV range converter. |
+| [Curves](docs/manual.md#curves) | Triple exp / log shaper. |
+| [Folds](docs/manual.md#folds) | Triple wave folder. |
+| [Rectify](docs/manual.md#rectify) | Triple full-wave rectifier with 2:1 mix. |
+| [Nonlinear](docs/manual.md#nonlinear) | Fixed nonlinear functions: analog logic on grey levels (minimum, maximum, absolute difference, intersection, clip), a rectifier (mirror, darks, lights) and gamma (square and log), with negative switches. |
+| [Compare](docs/manual.md#compare) | Triple comparator with AND, OR, XOR. |
 | [Slices](docs/manual.md#slices) | Five adjacent soft keys from one signal. |
-| [Spectrum](docs/manual.md#spectrum) | Five-band audio envelope follower (ordinary CV outputs) for audio-reactive patches. |
+| [Poster](docs/manual.md#poster) | Triple posterizer, 2 to 8 levels. |
+| [Bits](docs/manual.md#bits) | 3-bit digitizer with separate bit outputs, and the reverse. |
+
+### Colour (pink)
+
+| Module | Function |
+|---|---|
+| [Proc Amp](docs/manual.md#proc-amp) | Brightness, contrast, saturation, hue on RGB. |
+| [Palette](docs/manual.md#palette) | Gradient colourizer: one signal through four colour stops, with shift and hard or smooth steps. |
+| [Component](docs/manual.md#component) | RGB to YPbPr and back. |
+| [Power](docs/manual.md#power) | Switches the picture on and off with a gate or trigger (cut, fade, line by line, scattered lines, old TV), with CV over each colour and monochrome. |
+
+### Spatial and memory (green)
+
+| Module | Function |
+|---|---|
+| [Rotate](docs/manual.md#rotate) | Rotates, zooms and shifts a ramp pair (feed its outputs to Shapes or anything position-driven). |
+| [Warp](docs/manual.md#warp) | Moves any picture under the control of two signals: ripples, scan-line displacement, melting. |
+| [Mirror](docs/manual.md#mirror) | Mirrors any picture left-right, top-bottom or four ways, or folds it into a kaleidoscope. |
+| [Perspective](docs/manual.md#perspective) | Puts a picture or a grid on surfaces in 3D space (card, floor, corridor, tunnel, cube, ball), with relief, distance fog, and depth, position and mask outputs. |
+| [Soften](docs/manual.md#soften) | Horizontal softener / edge enhancer. |
+| [Edges](docs/manual.md#edges) | Triple high-pass filter / edge extractor. |
+| [Bent](docs/manual.md#bent) | Overdriven, misbehaving enhancer. |
+| [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
+| [Delay](docs/manual.md#delay) | Frame delay up to 31 frames, with freeze. A video signal on the time input gives slit-scan. |
+| [Store](docs/manual.md#store) | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
+
+### Digital logic (blue)
+
+| Module | Function |
+|---|---|
 | [Logic](docs/manual.md#logic) | Two-input gates: AND, OR, XOR, NAND, NOR, XNOR. |
 | [Counter](docs/manual.md#counter) | 4-bit up/down counter with bit and staircase outputs. |
 | [Shift](docs/manual.md#shift) | 4-bit shift register. |
 | [Latch](docs/manual.md#latch) | Triple D flip-flop with shared clock. |
-| [Grid](docs/manual.md#grid) | Low-resolution bit patterns (XOR, AND, rings and animated variants) plus stepped ramps for pixelating anything position-driven. |
-| [Store](docs/manual.md#store) | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
-| [Warp](docs/manual.md#warp) | Moves any picture under the control of two signals: ripples, scan-line displacement, melting. |
-| [Mirror](docs/manual.md#mirror) | Mirrors any picture left-right, top-bottom or four ways, or folds it into a kaleidoscope. |
-| [Delay](docs/manual.md#delay) | Frame delay up to 31 frames, with freeze. A video signal on the time input gives slit-scan. |
-| [Palette](docs/manual.md#palette) | Gradient colourizer: one signal through four colour stops, with shift and hard or smooth steps. |
-| [Switcher](docs/manual.md#switcher) | Four RGB scenes, stepped by a clock or CV, with crossfade. |
-| [Vector](docs/manual.md#vector) | Draws two audio, CV or video signals against each other (Lissajous figures). |
-| [Pattern](docs/manual.md#pattern) | Test patterns: colour bars, grey steps, grid, checkerboard, ramps. |
-| [Power](docs/manual.md#power) | Switches the picture on and off with a gate or trigger (cut, fade, line by line, scattered lines, old TV), with CV over each colour and monochrome. |
-| [Perspective](docs/manual.md#perspective) | Puts a picture or a grid on surfaces in 3D space (card, floor, corridor, tunnel, cube, ball), with relief, distance fog, and depth, position and mask outputs. |
+
+### Sound, rhythm and movement (yellow)
+
+| Module | Function |
+|---|---|
+| [Spectrum](docs/manual.md#spectrum) | Five-band audio envelope follower (ordinary CV outputs) for audio-reactive patches. |
+| [Hits](docs/manual.md#hits) | Finds kick, snare and hat hits in a track and sends triggers, with a tap tempo clock (ordinary voltages). |
 | [Envelopes](docs/manual.md#envelopes) | Five ADSR envelope generators with gate, trigger and loop modes. One gate can fire all five. |
-| [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
+| [Motion](docs/manual.md#motion) | Moves up to four points along circles, figure eights, bounces and other paths, in time with a clock (ordinary voltages). |
 | [Scanner](docs/manual.md#scanner) | Reads the picture along a line or circle and plays it as a pitched audio wave. |
 
 ## Getting the picture out

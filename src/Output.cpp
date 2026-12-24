@@ -238,20 +238,51 @@ static void drawQuad(float sx, float sy) {
 // ---------------------------------------------------------------- renderer
 
 /** One compiled shader with the bindings it needs each frame. */
+/** Finished shader programs that are not in use at the moment, by source. Unplugging a cable and plugging
+it back, or a change that leaves a shader as it was, then costs no compiling. */
+struct ProgramShelf {
+	std::vector<std::pair<std::string, GLuint>> items;
+
+	void put(const std::string& source, GLuint prog) {
+		items.push_back(std::make_pair(source, prog));
+	}
+	GLuint take(const std::string& source) {
+		for (size_t i = 0; i < items.size(); i++) {
+			if (items[i].first == source) {
+				GLuint p = items[i].second;
+				items.erase(items.begin() + i);
+				return p;
+			}
+		}
+		return 0;
+	}
+	void trim(size_t keep) {
+		while (items.size() > keep) {
+			glDeleteProgram(items.front().second);
+			items.erase(items.begin());
+		}
+	}
+};
+
 struct Pass {
 	GLuint prog = 0;
+	std::string source;
+	ProgramShelf* shelf = NULL;
 	std::vector<UniformBinding> uniforms;
 	std::vector<SamplerBinding> samplers;
-	GLint locRes = -1, locHAct = -1, locCv = -1, locPrev = -1, locN = -1;
+	GLint locRes = -1, locHAct = -1, locCv = -1, locPrev = -1, locN = -1, locPad = -1;
 
 	bool build(const std::string& fs, const Builder& b, const char* what) {
 		destroy();
 		std::string log;
-		prog = linkProgram(VERTEX_SHADER, fs, log);
+		prog = shelf ? shelf->take(fs) : 0;
+		if (!prog)
+			prog = linkProgram(VERTEX_SHADER, fs, log);
 		if (!prog) {
 			WARN("Theia: %s shader failed to build:\n%s\n---- source ----\n%s", what, log.c_str(), fs.c_str());
 			return false;
 		}
+		source = fs;
 		uniforms = b.uniforms;
 		samplers = b.samplers;
 		for (UniformBinding& u : uniforms)
@@ -263,13 +294,17 @@ struct Pass {
 		locCv = glGetUniformLocation(prog, "uCv");
 		locPrev = glGetUniformLocation(prog, "uPrev");
 		locN = glGetUniformLocation(prog, "uProbeN");
+		locPad = glGetUniformLocation(prog, "uPad");
 		return true;
 	}
 
 	void destroy() {
-		if (prog)
+		if (prog && shelf)
+			shelf->put(source, prog);
+		else if (prog)
 			glDeleteProgram(prog);
 		prog = 0;
+		source.clear();
 		uniforms.clear();
 		samplers.clear();
 	}
@@ -289,7 +324,26 @@ struct BufferTarget {
 	Pass pass;
 };
 
-struct Renderer {
+struct Renderer : PassHost {
+	/** Part of the patch drawn into a texture before the picture itself, see Builder::func. */
+	struct PrePass {
+		GLuint tex = 0;
+		int w = 0, h = 0;
+		bool building = false, bad = false;
+		Pass pass;
+	};
+	std::map<std::pair<int64_t, int>, PrePass> prePasses;
+	/** In drawing order: each one only needs those before it. */
+	std::vector<PrePass*> preOrder;
+	bool preOk = true;
+	/** Extra pixels around these textures, because effects also look a little past the edges of the picture. */
+	int padW() const {
+		return (w + 11) / 12;
+	}
+	int padH() const {
+		return (h + 11) / 12;
+	}
+
 	TheiaOutput* module = NULL;
 	GLuint fbo = 0, tex[2] = {0, 0}, cvTex = 0;
 	int cur = 0, w = 0, h = 0;
@@ -301,6 +355,7 @@ struct Renderer {
 	bool hi = false, floatOk = true;
 	int builtDetail = -1;
 	bool shaderError = false;
+	ProgramShelf shelf;
 	Pass mainPass, probePass;
 	std::map<int64_t, BufferTarget> buffers;
 	std::vector<CvSlot> cvSlots;
@@ -313,6 +368,13 @@ struct Renderer {
 	GLuint probeTex = 0, probeFbo = 0;
 	std::vector<ProbeTarget> probes;
 	std::vector<uint8_t> probePixels;
+	/** The scan is fetched one frame after it was drawn, so that nothing has to wait for the graphics card. */
+	struct ProbeFetch {
+		GLuint pbo = 0;
+		std::vector<ProbeTarget> targets;
+	};
+	ProbeFetch fetches[2];
+	int fetchNext = 0;
 	int64_t lastFrame = INT64_MIN;
 	/** Video frames elapsed at the last step() that rendered. */
 	int advance = 0;
@@ -434,7 +496,96 @@ struct Renderer {
 		t.module->bufferTex = t.tex[0];
 	}
 
+	std::string request(Builder& b, TheiaModule* source, int outputId) override {
+		if (!preOk || w <= 0)
+			return "";
+		// the three colours of an output group share a texture
+		std::vector<int> outs(1, outputId);
+		int channel = 0;
+		for (size_t k = 0; k + 2 < source->rgbOuts.size(); k += 3) {
+			for (int c = 0; c < 3; c++) {
+				if (source->rgbOuts[k + c] == outputId) {
+					outs.assign(source->rgbOuts.begin() + k, source->rgbOuts.begin() + k + 3);
+					channel = c;
+				}
+			}
+		}
+		auto key = std::make_pair(source->id, outs[0]);
+		if (!prePasses.count(key)) {
+			// up to half a gigabyte of them
+			if (prePasses.size() >= (size_t) clamp((int) (512e6 / ((double) w * h * 8.0)), 4, 24))
+				return "";
+			PrePass& n = prePasses[key];
+			n.building = true;
+			n.pass.shelf = &shelf;
+			Builder pb;
+			pb.graph = b.graph;
+			pb.scanSteps = b.scanSteps;
+			pb.cvSlots = b.cvSlots;
+			pb.inProgress = b.inProgress;
+			pb.host = this;
+			std::vector<std::string> x;
+			for (int o : outs)
+				x.push_back(pb.out(source, o));
+			n.bad = !n.pass.build(pb.passFragment(x), pb, "part");
+			n.building = false;
+			b.cvSlots = pb.cvSlots;
+			b.modules.insert(pb.modules.begin(), pb.modules.end());
+			if (!n.bad)
+				preOrder.push_back(&n);
+		}
+		PrePass* pp = &prePasses[key];
+		if (pp->bad)
+			return "";
+		// a loop of cables: black, as everywhere else
+		if (pp->building)
+			return "0.0";
+		static const char* ch[3] = {".r", ".g", ".b"};
+		std::string s = b.sampler(string::f("pre%lld_%d", (long long) key.first, key.second), [pp]() { return pp->tex; });
+		return "partOf(" + s + ", p)" + ch[channel];
+	}
+
+	void dropPrePasses() {
+		for (auto& kv : prePasses) {
+			kv.second.pass.destroy();
+			if (kv.second.tex)
+				glDeleteTextures(1, &kv.second.tex);
+		}
+		prePasses.clear();
+		preOrder.clear();
+	}
+
+	void drawPrePasses(GLuint prevTex) {
+		for (PrePass* pp : preOrder) {
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+			if (!pp->tex || pp->w != w || pp->h != h) {
+				if (pp->tex)
+					glDeleteTextures(1, &pp->tex);
+				glActiveTexture(GL_TEXTURE0);
+				makeTexture(pp->tex, w + 2 * padW(), h + 2 * padH(), GL_CLAMP_TO_EDGE, true);
+				pp->w = w;
+				pp->h = h;
+				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pp->tex, 0);
+				if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+					// this driver cannot do it: go back to one big shader
+					WARN("Theia: cannot draw parts of the patch into textures on this graphics driver");
+					preOk = false;
+					compiled = false;
+					return;
+				}
+			}
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pp->tex, 0);
+			glViewport(0, 0, w + 2 * padW(), h + 2 * padH());
+			bindPass(pp->pass, prevTex);
+			drawQuad(1.f, 1.f);
+		}
+	}
+
 	void compile() {
+		dropPrePasses();
+		mainPass.shelf = probePass.shelf = &shelf;
+		for (ProbeFetch& f : fetches)
+			f.targets.clear();
 		mainPass.destroy();
 		probePass.destroy();
 		probes.clear();
@@ -447,6 +598,7 @@ struct Renderer {
 
 		Builder b;
 		b.graph = &graph;
+		b.host = this;
 		b.scanSteps = scanSteps();
 		builtDetail = module->logicDetail;
 		std::string r = "0.0", g = "0.0", bl = "0.0";
@@ -466,6 +618,7 @@ struct Renderer {
 		{
 			Builder pb;
 			pb.graph = &graph;
+			pb.host = this;
 			pb.scanSteps = scanSteps();
 			pb.cvSlots = cvSlots; // keep CV texture rows identical between shaders
 			std::vector<ProbeTarget> targets;
@@ -506,12 +659,14 @@ struct Renderer {
 				done.insert(m);
 				Builder bb;
 				bb.graph = &graph;
+				bb.host = this;
 				bb.scanSteps = scanSteps();
 				bb.cvSlots = cvSlots;
 				std::string rgb = m->emitBuffer(bb);
 				std::string alpha = m->emitBufferAlpha(bb);
 				BufferTarget& t = buffers[m->id];
 				t.module = m;
+				t.pass.shelf = &shelf;
 				if (t.hist != hist) {
 					// changed kind: force the textures to be made again
 					t.hist = hist;
@@ -559,13 +714,14 @@ struct Renderer {
 		glUseProgram(ps.prog);
 		glUniform2f(ps.locRes, (float) w, (float) h);
 		glUniform1f(ps.locHAct, H_ACTIVE);
+		glUniform2f(ps.locPad, (float) padW(), (float) padH());
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, cvTex);
 		glUniform1i(ps.locCv, 0);
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, prevTex);
 		glUniform1i(ps.locPrev, 1);
-		for (size_t i = 0; i < ps.samplers.size() && i < 12; i++) {
+		for (size_t i = 0; i < ps.samplers.size() && i < 14; i++) {
 			glActiveTexture(GL_TEXTURE2 + (GLenum) i);
 			glBindTexture(GL_TEXTURE_2D, ps.samplers[i].get());
 			glUniform1i(ps.samplers[i].loc, 2 + (int) i);
@@ -596,13 +752,31 @@ struct Renderer {
 		bindPass(probePass, prevTex);
 		glUniform1f(probePass.locN, (float) n);
 		drawQuad(1.f, 1.f);
-		probePixels.resize((size_t) n * PROBE_N * 4);
+		size_t bytes = (size_t) PROBE_MAX * PROBE_N * 4;
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
 		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-		glReadPixels(0, 0, n, PROBE_N, GL_RGBA, GL_UNSIGNED_BYTE, probePixels.data());
+		ProbeFetch& f = fetches[fetchNext];
+		if (!f.pbo) {
+			glGenBuffers(1, &f.pbo);
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, f.pbo);
+			glBufferData(GL_PIXEL_PACK_BUFFER, bytes, NULL, GL_STREAM_READ);
+		}
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, f.pbo);
+		glReadPixels(0, 0, n, PROBE_N, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+		f.targets = probes;
+		// now the one from the frame before
+		fetchNext ^= 1;
+		ProbeFetch& e = fetches[fetchNext];
+		n = (int) e.targets.size();
+		if (n > 0) {
+			probePixels.resize((size_t) n * PROBE_N * 4);
+			glBindBuffer(GL_PIXEL_PACK_BUFFER, e.pbo);
+			glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, probePixels.size(), probePixels.data());
+		}
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 		for (int k = 0; k < n; k++) {
-			TheiaModule* m = probes[k].module;
-			float* d = &m->probe[probes[k].outputId * PROBE_N];
+			TheiaModule* m = e.targets[k].module;
+			float* d = &m->probe[e.targets[k].outputId * PROBE_N];
 			for (int j = 0; j < PROBE_N; j++) {
 				// row 0 of the readback is the bottom of the scan
 				const uint8_t* px = &probePixels[((size_t)(PROBE_N - 1 - j) * n + k) * 4];
@@ -634,8 +808,20 @@ struct Renderer {
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CV_COLS, (GLsizei) cvSlots.size(), GL_LUMINANCE, GL_FLOAT, cvData.data());
 	}
 
-	/** Returns true if a new frame was rendered into tex[cur]. */
-	bool step() {
+	/** The engine's position right now. The engine works in blocks as long as the sound card's buffer, so its
+	own count stands still and then jumps; counting on in real time keeps the picture moving in between. */
+	int64_t engineNow(bool live) {
+		engine::Engine* eng = APP->engine;
+		int64_t f = eng->getBlockFrame();
+		if (!live)
+			return f;
+		double left = (double) eng->getBlockFrames() * 0.999;
+		double since = (system::getTime() - eng->getBlockTime()) * eng->getSampleRate();
+		return f + (int64_t) std::min(std::max(since, 0.0), left);
+	}
+
+	/** Returns true if a new frame was rendered into tex[cur]. `live` is false when the engine is not running in real time. */
+	bool step(bool live = true) {
 		graph.scan();
 		int fi = graph.sync ? clamp(graph.sync->formatIndex(), 0, (int) formats().size() - 1) : 0;
 		const VideoFormat& fmt = formats()[fi];
@@ -651,14 +837,18 @@ struct Renderer {
 		fps = fmt.fps;
 		if (!compiled || graph.signature != sig || module->logicDetail != builtDetail) {
 			compile();
+			shelf.trim(24);
 			sig = graph.signature;
 			compiled = true;
 			dirty = true;
 		}
 		double sr = APP->engine->getSampleRate();
-		int64_t ef = APP->engine->getBlockFrame();
+		int64_t ef = engineNow(live);
 		// One frame behind the engine, so a full frame of CV history exists.
 		int64_t vf = (int64_t) std::floor((double) ef / sr * fps) - 1;
+		// a block that comes a little early must not run the picture backwards
+		if (live && lastFrame != INT64_MIN && vf < lastFrame && lastFrame - vf < (int64_t) fps)
+			vf = lastFrame;
 		if (vf == lastFrame && !dirty)
 			return false;
 		if (lastFrame == INT64_MIN || vf < lastFrame)
@@ -700,6 +890,10 @@ struct Renderer {
 			glClear(GL_COLOR_BUFFER_BIT);
 		}
 		else {
+			drawPrePasses(tex[cur]);
+			glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[next], 0);
+			glViewport(0, 0, w, h);
 			bindPass(mainPass, tex[cur]);
 			drawQuad(1.f, 1.f);
 			runProbe(tex[cur]);
@@ -771,6 +965,13 @@ struct Renderer {
 				glDeleteTextures(2, kv.second.tex);
 		}
 		buffers.clear();
+		dropPrePasses();
+		shelf.trim(0);
+		for (ProbeFetch& f : fetches) {
+			if (f.pbo)
+				glDeleteBuffers(1, &f.pbo);
+			f = ProbeFetch();
+		}
 		if (tex[0])
 			glDeleteTextures(2, tex);
 		if (cvTex)
@@ -932,6 +1133,7 @@ struct TheiaDisplay : widget::Widget {
 	std::string note;
 	// frame-exact recording: this module drives the engine, one video frame per screen frame
 	bool exactActive = false;
+	double lastPresent = 0.0;
 	int64_t exactPrevPrimary = -1;
 	int64_t exactK = 0;
 
@@ -1019,7 +1221,7 @@ struct TheiaDisplay : widget::Widget {
 		r.module = module;
 		if (exactActive)
 			exactStep();
-		bool newFrame = r.step();
+		bool newFrame = r.step(!exactActive);
 
 		// --- output window
 		bool wantWin = module->params[TheiaOutput::WINDOW_PARAM].getValue() > 0.5f;
@@ -1057,7 +1259,13 @@ struct TheiaDisplay : widget::Widget {
 				module->onTop = !module->onTop;
 			}
 			ow.setOnTop(module->onTop);
-			ow.present(r.tex[r.cur], r.w, r.h, module->vsync);
+			// the window keeps its picture, so only a new one needs drawing, apart from one refresh now and then
+			// for when the window was resized or uncovered
+			double now = system::getTime();
+			if (newFrame || now - lastPresent > 0.1) {
+				lastPresent = now;
+				ow.present(r.tex[r.cur], r.w, r.h, module->vsync);
+			}
 		}
 
 		// --- Syphon
@@ -1229,6 +1437,8 @@ struct OutputWidget : TheiaWidget {
 		}
 		menu->addChild(createBoolPtrMenuItem("Keep output window on top", "T in the window", &m->onTop));
 		menu->addChild(createBoolPtrMenuItem("VSync output window", "", &m->vsync));
+		if (settings::threadCount > 1)
+			menu->addChild(createMenuLabel(string::f("Rack uses %d audio threads: if sound drops out, set Engine > Threads to 1", settings::threadCount)));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuLabel("Recording"));

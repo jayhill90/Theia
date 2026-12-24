@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.3.8
+
+Saved patches from earlier versions open and look the same. Counter, Shift, Latch and video clocks into Dual VCO now react one frame later.
+
+- New modules: Wipe (moves between two pictures behind sixteen shapes), Layers (stacks four coloured shapes), Hits (kick, snare and hat triggers from a track, and a tap tempo clock) and Motion (moves up to four points along a path, in time with a clock).
+- Much less GPU time for Counter, Shift, Latch and video clocks into Dual VCO, most of all when one feeds another.
+- Perspective: relief needs about half as many steps as before. A new right-click option, Relief detail, sets it to fast, normal or fine; fine is how it was in 2.3.7.
+- The picture runs smoothly at any audio block size. It used to stop and jump with large blocks, which showed as soon as an Audio module was in the patch.
+- Adding or patching other makers' modules no longer makes the picture pause, and unplugging and replugging a Theia cable is quicker.
+- Output no longer waits for the graphics card to read back cable voltages, which arrive one frame later than before.
+- Output's right-click menu points out when Rack is set to several audio threads, the most likely cause of sound dropping out next to video.
+- Much faster chains of effects such as Warp, Mirror, Soften, Edges and Bent. A costly part of the patch is now drawn once per frame, and the next effect reads that picture instead of working it out again for every sample. Hard edges can differ by a pixel in long chains. Patching such a chain no longer freezes the screen for seconds.
+- Patches with many picture-storing modules use fewer of the graphics card's texture slots.
+- The output window is only redrawn when there is a new frame.
+- The modules now appear by category in Rack's module browser, and each category has its own stripe colour on the panel.
+
 ## 2.3.7
 
 Saved patches from earlier versions open unchanged.

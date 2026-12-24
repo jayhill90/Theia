@@ -39,7 +39,7 @@ struct Soften : TheiaModule {
 		int i = clamp(o, 0, 2);
 		if (!b.isConnected(this, IN_INPUT + i))
 			return "0.0";
-		std::string f = b.func(this, IN_INPUT + i);
+		std::string f = b.func(this, IN_INPUT + i, 5);
 		// tap spacing: 1 px .. 3% of the line
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string wd = b.tmp("clamp(" + b.par(this, WIDTH_PARAM) + " + " + b.in(this, WIDTH_INPUT) + ", 0.0, 1.0)");
@@ -109,7 +109,7 @@ struct Bent : TheiaModule {
 		int i = clamp(o, 0, 2);
 		if (!b.isConnected(this, IN_INPUT + i))
 			return "0.0";
-		std::string f = b.func(this, IN_INPUT + i);
+		std::string f = b.func(this, IN_INPUT + i, 3);
 		std::string d = b.shared(this, "d", "vec2", [&]() {
 			std::string dl = b.tmp("clamp(" + b.par(this, DELAY_PARAM) + " + " + b.in(this, DELAY_INPUT) + ", 0.0, 1.0)");
 			std::string k = "0.12 * " + dl + " * " + dl;
@@ -443,10 +443,10 @@ struct ImageWidget : TheiaWidget {
 	int readerW = 0, readerH = 0;
 
 	ImageWidget(StillImage* module) {
-		begin(module, 8, "SOURCE", ACC_SPACE);
+		begin(module, 8, "SOURCE", ACC_GEN);
 		TextDisplay* d = createWidget<TextDisplay>(mm2px(Vec(2.5f, 12.5f)));
 		d->box.size = mm2px(Vec(W - 5.f, 6.f));
-		d->color = ACC_SPACE;
+		d->color = ACC_GEN;
 		d->size = 7.5f;
 		d->text = [module]() {
 			if (!module || module->path.empty())

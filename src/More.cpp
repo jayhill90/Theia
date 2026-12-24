@@ -6,7 +6,9 @@ using namespace theia;
 #define THEIA_ENUMS_END LIGHTS_LEN = 0
 
 // defined in Digital.cpp
-void scanLoop(Builder& b, const std::string& clk, const std::string& axis, const std::string& body);
+std::string scanInput(Builder& b, TheiaModule* m, int input, const std::string& axis);
+std::string scanMemory(Builder& b, TheiaModule* m);
+void scanLoop(Builder& b, const std::string& mem, const std::string& clk, const std::string& axis, const std::string& body);
 
 // ---------------------------------------------------------------- Dual VCO (two wide-range oscillators with eight range / sync modes)
 
@@ -146,8 +148,30 @@ struct DualVCO : TheiaModule {
 		}
 	}
 
+	// a clock from another Theia module is stored, see scanLoop()
+	bool hasBuffer() override {
+		return videoClock;
+	}
+	// red and green: the two clocks at the sample points of the walk; blue and alpha: the same at every pixel
+	std::string clockAt(Builder& b, int i, bool samples) {
+		int in = SYNC_A_INPUT + 2 * i;
+		if (!b.isVideo(this, in))
+			return "0.0";
+		if (samples)
+			return scanInput(b, this, in, b.uni([this, i]() { return (float) range(rangeIndex(i)).axis; }));
+		return "step(0.5, " + b.in(this, in) + ")";
+	}
+	std::string emitBuffer(Builder& b) override {
+		return "vec3(" + clockAt(b, 0, true) + ", " + clockAt(b, 1, true) + ", " + clockAt(b, 0, false) + ")";
+	}
+	std::string emitBufferAlpha(Builder& b) override {
+		return clockAt(b, 1, false);
+	}
+	bool videoClock = false;
+
 	std::string emit(Builder& b, int o) override {
 		int i = clamp(o / 5, 0, 1);
+		videoClock = b.isVideo(this, SYNC_A_INPUT) || b.isVideo(this, SYNC_B_INPUT);
 		std::string ph = b.shared(this, i ? "phB" : "phA", "float", [&]() {
 			int cvIn = CV_A_INPUT + 2 * i, syncIn = SYNC_A_INPUT + 2 * i;
 			std::string pm = "0.0";
@@ -165,16 +189,16 @@ struct DualVCO : TheiaModule {
 				return "fract(" + at("p") + " + " + pm + ")";
 			// A video clock: walk along the line (or column) to find where the cycle last restarted.
 			// Locked ranges restart at each rising edge; the others are held wherever the clock is high.
-			std::string fc = b.func(this, syncIn);
+			std::string mem = scanMemory(b, this), chan = i ? "g" : "r";
 			std::string locked = b.uni([this, i]() { return range(rangeIndex(i)).sync ? 1.f : 0.f; });
 			std::string axis = b.uni([this, i]() { return (float) range(rangeIndex(i)).axis; });
 			std::string ep = b.tmp("vec2(0.0)", "vec2");
 			std::string has = b.tmp("0.0");
-			scanLoop(b, fc, axis,
+			scanLoop(b, mem, "m." + chan, axis,
 				"    float g = mix(c, e, " + locked + ");\n"
 				"    " + ep + " = mix(" + ep + ", sp, g);\n"
 				"    " + has + " = max(" + has + ", g);\n");
-			std::string held = b.tmp("step(0.5, " + fc + "(p)) * (1.0 - " + locked + ")");
+			std::string held = b.tmp("step(0.5, " + mem + "(p)." + (i ? "a" : "b") + ") * (1.0 - " + locked + ")");
 			return "fract(" + at("p") + " - " + has + " * " + at(ep) + " + " + pm + ") * (1.0 - " + held + ")";
 		});
 		switch (o % 5) {
@@ -352,7 +376,7 @@ struct Nonlinear : TheiaModule {
 
 struct NonlinearWidget : TheiaWidget {
 	NonlinearWidget(Nonlinear* module) {
-		begin(module, 8, "NONLINEAR", ACC_PROC);
+		begin(module, 8, "NONLINEAR", ACC_SHAPE);
 		label(col(0, 1), 15.5f, "ANALOG LOGIC", 6.5f, COL_DIM);
 		in(colM(0, 4), 28.f, Nonlinear::A_INPUT, "A");
 		sw2(colM(1, 4), 28.f, Nonlinear::NEG_A_PARAM, "NEG A");

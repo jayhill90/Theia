@@ -28,57 +28,61 @@ body:
         - Output
         - Ramps
         - VCO
+        - Dual VCO
         - Quad
-        - Fader
-        - Proc
-        - Key
-        - Multiply
-        - Scale
-        - Matrix
-        - Combine
-        - Folds
-        - Curves
-        - Compare
-        - Poster
-        - Rectify
-        - Proc Amp
-        - Component
-        - Soften
-        - Bent
-        - Feedback
-        - Source
+        - Drift
         - Polar
         - Shapes
-        - Drift
-        - Rotate
-        - Edges
         - Color
-        - Keyer
         - Noise
-        - Bits
+        - Grid
+        - Pattern
         - Trace
+        - Vector
+        - Titles
+        - Source
+        - Fader
+        - Proc
+        - Sum
+        - Combine
+        - Multiply
+        - Matrix
+        - Key
+        - Keyer
+        - Switcher
+        - Wipe
+        - Layers
+        - Scale
+        - Curves
+        - Folds
+        - Rectify
+        - Nonlinear
+        - Compare
         - Slices
-        - Spectrum
+        - Poster
+        - Bits
+        - Proc Amp
+        - Palette
+        - Component
+        - Power
+        - Rotate
+        - Warp
+        - Mirror
+        - Perspective
+        - Soften
+        - Edges
+        - Bent
+        - Feedback
+        - Delay
+        - Store
         - Logic
         - Counter
         - Shift
         - Latch
-        - Grid
-        - Store
-        - Dual VCO
-        - Sum
-        - Nonlinear
-        - Warp
-        - Mirror
-        - Delay
-        - Palette
-        - Switcher
-        - Vector
-        - Pattern
-        - Titles
-        - Power
-        - Perspective
+        - Spectrum
+        - Hits
         - Envelopes
+        - Motion
         - Scanner
     validations:
       required: false

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Theia.hpp"
 
 namespace theia {
@@ -76,6 +77,11 @@ static const char* PRELUDE =
 	"  vec3 k = clamp(abs(fract(vec3(c.x) + vec3(0.0, 0.6666667, 0.3333333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);\n"
 	"  return clamp(c.z, 0.0, 4.0) * mix(vec3(1.0), k, clamp(c.y, 0.0, 1.0));\n"
 	"}\n"
+	// a part of the patch drawn in advance: the picture with uPad extra pixels on every side
+	"uniform vec2 uPad;\n"
+	"vec3 partOf(sampler2D s, vec2 q) {\n"
+	"  return texture2D(s, (vec2(q.x, 1.0 - q.y) * uRes + uPad) / (uRes + 2.0 * uPad)).rgb;\n"
+	"}\n"
 	"vec3 prevFrameOf(sampler2D s, vec2 q) {\n"
 	"  float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);\n"
 	"  return texture2D(s, vec2(q.x, 1.0 - q.y)).rgb * inside;\n"
@@ -93,13 +99,15 @@ void Graph::scan() {
 	engine::Engine* eng = APP->engine;
 	std::vector<int64_t> mids = eng->getModuleIds();
 	std::sort(mids.begin(), mids.end());
+	// Only Theia modules and the cables at their jacks count for the signature: patching anything else
+	// must not make the Outputs build their shaders again.
 	for (int64_t id : mids) {
-		mix((uint64_t) id);
 		engine::Module* m = eng->getModule(id);
 		if (!m)
 			continue;
 		if (TheiaModule* t = dynamic_cast<TheiaModule*>(m)) {
 			theiaModules.push_back(t);
+			mix((uint64_t) id);
 			// bypassing a module changes the picture, so it must trigger a rebuild
 			mix(t->isBypassed() ? 0x5bd1e995ULL : 0x1b873593ULL);
 			mix((uint64_t) t->variant());
@@ -115,6 +123,8 @@ void Graph::scan() {
 	for (int64_t id : cids) {
 		engine::Cable* c = eng->getCable(id);
 		if (!c || !c->inputModule || !c->outputModule)
+			continue;
+		if (!dynamic_cast<TheiaModule*>(c->inputModule) && !dynamic_cast<TheiaModule*>(c->outputModule))
 			continue;
 		Source s;
 		s.module = c->outputModule;
@@ -201,6 +211,13 @@ std::string Builder::sampler(std::function<unsigned()> get) {
 	return s.name;
 }
 
+std::string Builder::sampler(const std::string& key, std::function<unsigned()> get) {
+	auto it = namedSamplers.find(key);
+	if (it != namedSamplers.end())
+		return it->second;
+	return namedSamplers[key] = sampler(get);
+}
+
 std::string Builder::shared(TheiaModule* m, const std::string& tag, const std::string& type, std::function<std::string()> make) {
 	std::string key = string::f("%lld:", (long long) m->id) + tag;
 	auto it = scopes.back().memo.find(key);
@@ -223,6 +240,7 @@ std::string Builder::out(TheiaModule* m, int outputId) {
 		return "0.0";
 	inProgress.insert(pk);
 	modules.insert(m);
+	cost += 1.0;
 	std::string e;
 	if (m->isBypassed()) {
 		// A bypassed module passes its bypass-routed input straight through and is black otherwise,
@@ -270,12 +288,42 @@ std::string Builder::in(TheiaModule* m, int inputId, const std::string& dflt) {
 	return string::f("cv(%d.0, p)", row);
 }
 
-std::string Builder::func(TheiaModule* m, int inputId) {
+std::string Builder::func(TheiaModule* m, int inputId, int taps) {
+	// kept so that the declarations can be taken back if the work moves to a texture
+	size_t nUniformDecl = uniformDecl.size(), nFuncDecl = funcDecl.size(), nUniforms = uniforms.size(), nSamplers = samplers.size();
+	auto params0 = paramUniforms;
+	auto outputs0 = outputSamplers;
+	auto named0 = namedSamplers;
+	double cost0 = cost;
+	cost = 0.0;
 	scopes.push_back(Scope());
 	std::string e = in(m, inputId);
 	Scope s = scopes.back();
 	scopes.pop_back();
 	std::string n = string::f("f%d", counter++);
+	double once = cost;
+	// the colours of one picture usually come here as three calls with the same work in them
+	int calls = std::find(m->rgbIns.begin(), m->rgbIns.end(), inputId) != m->rgbIns.end() ? 3 * taps : taps;
+	Source src = graph->source(m, inputId);
+	TheiaModule* t = videoSource(src);
+	if (host && t && calls > 1 && once > 3.5 && calls * once > PASS_COST && prevStack.empty()) {
+		std::string x = host->request(*this, t, src.outputId);
+		if (!x.empty()) {
+			uniformDecl.resize(nUniformDecl);
+			funcDecl.resize(nFuncDecl);
+			uniforms.resize(nUniforms);
+			samplers.resize(nSamplers);
+			paramUniforms = params0;
+			outputSamplers = outputs0;
+			namedSamplers = named0;
+			// ask again now, so that the texture is declared after the clean-up
+			x = host->request(*this, t, src.outputId);
+			funcDecl += "float " + n + "(vec2 p) { return " + x + "; }\n";
+			cost = cost0 + 0.5 * taps;
+			return n;
+		}
+	}
+	cost = cost0 + once * taps;
 	funcDecl += "float " + n + "(vec2 p) {\n" + s.code + "  return " + e + ";\n}\n";
 	return n;
 }
@@ -287,6 +335,19 @@ std::string Builder::fragment(const std::string& r, const std::string& g, const 
 	s += "void main() {\n  vec2 p = vec2(vUv.x, 1.0 - vUv.y);\n";
 	s += scopes.front().code;
 	s += "  gl_FragColor = vec4(clamp(vec3(" + r + ", " + g + ", " + b + "), 0.0, 1.0), 1.0);\n}\n";
+	return s;
+}
+
+std::string Builder::passFragment(const std::vector<std::string>& exprs) {
+	std::string s = PRELUDE;
+	s += uniformDecl;
+	s += funcDecl;
+	s += "void main() {\n  vec2 p = (vUv * (uRes + 2.0 * uPad) - uPad) / uRes;\n  p.y = 1.0 - p.y;\n";
+	s += scopes.front().code;
+	s += "  gl_FragColor = vec4(";
+	for (int i = 0; i < 3; i++)
+		s += (i < (int) exprs.size() ? exprs[i] : std::string("0.0")) + ", ";
+	s += "1.0);\n}\n";
 	return s;
 }
 
