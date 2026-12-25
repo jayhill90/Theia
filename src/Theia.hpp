@@ -44,7 +44,7 @@ struct VideoFormat {
 const std::vector<VideoFormat>& formats();
 
 struct FrameInfo {
-	int64_t frame = 0;   // video frame index
+	int64_t frame = 0;   // counts up from frame to frame, also across a change of format
 	double fps = 60.0;
 	int w = 1280, h = 720;
 	double totalLines = 788.0;
@@ -53,6 +53,10 @@ struct FrameInfo {
 	bars as they do at 720p 60, and pixel-sized effects as large. All 1 otherwise. */
 	double scaleH = 1.0, scaleV = 1.0;
 	float pixelScale = 1.f;
+	/** "Match patterns" is on. */
+	bool match = false;
+	/** Frames of 60 per second that this one stands for, so that what happens once per frame keeps its speed. 1 when match is off. */
+	double tempo = 1.0;
 };
 
 /** Implemented by the Sync module. The first one in the patch sets the format. */
@@ -259,6 +263,8 @@ struct SamplerBinding {
 struct CvSlot {
 	TheiaModule* module;
 	int inputId;
+	/** Straight from Sync: the signal runs once over each frame, so all of the frame is shown. */
+	bool wholeFrame = false;
 };
 
 struct Builder;
@@ -364,27 +370,30 @@ struct PhaseCore {
 	int64_t last = -1;
 	float ph0 = 0.f, cf = 0.f, c = 0.f;
 
-	/** mode: 0 free, 1 vertical (frame) sync, 2 horizontal (line) sync */
-	void advance(double f, const FrameInfo& fi, int mode) {
-		if (last >= 0 && fi.frame != last) {
-			acc += f * double(fi.frame - last) / fi.fps;
-			acc -= std::floor(acc);
-		}
+	/** mode: 0 free, 1 vertical (frame) sync, 2 horizontal (line) sync. `scale` is how much `f` was stretched to
+	match other formats (FrameInfo::scaleH, scaleV or 1). */
+	void advance(double f, const FrameInfo& fi, int mode, double scale = 1.0) {
+		double dt = (last >= 0 && fi.frame > last) ? double(fi.frame - last) / fi.fps : 0.0;
 		last = fi.frame;
-		double cpl = f / fi.lineRate;
-		c = (float) cpl;
-		if (mode == 0) {
-			ph0 = (float) acc;
-			cf = (float)(cpl - std::floor(cpl));
-		}
-		else if (mode == 1) {
-			ph0 = 0.f;
-			cf = (float)(cpl - std::floor(cpl));
+		if (fi.match) {
+			// Draw what 720p 60 draws. The eye sees only what is left over from whole cycles: per frame that is
+			// how fast the pattern rolls, per line how much it slants. Both are kept, per second and per picture height.
+			double f0 = f / scale;
+			double perFrame = f0 / 60.0, perLine = f0 / 47280.0;
+			acc += (perFrame - std::round(perFrame)) * 60.0 * dt;
+			c = (float) perLine;
+			cf = (float) ((perLine - std::round(perLine)) * 720.0 / fi.h);
 		}
 		else {
-			ph0 = 0.f;
-			cf = 0.f;
+			acc += f * dt;
+			double cpl = f / fi.lineRate;
+			c = (float) cpl;
+			cf = (float) (cpl - std::floor(cpl));
 		}
+		acc -= std::floor(acc);
+		ph0 = mode == 0 ? (float) acc : 0.f;
+		if (mode == 2)
+			cf = 0.f;
 	}
 
 	/** GLSL phase expression in 0..1. `pm` is an extra phase offset expression in cycles. */

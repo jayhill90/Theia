@@ -282,6 +282,7 @@ std::string Builder::in(TheiaModule* m, int inputId, const std::string& dflt) {
 		CvSlot slot;
 		slot.module = m;
 		slot.inputId = inputId;
+		slot.wholeFrame = dynamic_cast<SyncSource*>(graph->source(m, inputId).module) != NULL;
 		cvSlots.push_back(slot);
 		row = (int) cvSlots.size() - 1;
 	}

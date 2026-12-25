@@ -47,6 +47,51 @@ void scanLoop(Builder& b, const std::string& mem, const std::string& clk, const 
 	b.raw(s);
 }
 
+/**
+A clock from an ordinary Rack module ticks a few times a second, or at most a few times per frame, so there is
+nothing to find along a line. Then the logic really runs in time and keeps its state:
+- with ordinary data too, in process(). The result takes the place of the input in its CV tap.
+- with a picture as data, by storing the whole picture on each tick in the module's picture memory.
+Clocks much faster than the picture (audio) with a picture as data are still replayed along the scan.
+*/
+struct RackClock {
+	dsp::SchmittTrigger trigger;
+	std::atomic<int> pending{0};
+	// UI thread
+	int64_t last = INT64_MIN;
+	int ticks = 0;
+	float rate = 0.f; // ticks per frame, smoothed
+	bool fast = false;
+
+	bool process(float v) {
+		if (!trigger.process(v, 0.1f, 1.f))
+			return false;
+		pending.fetch_add(1, std::memory_order_relaxed);
+		return true;
+	}
+	void frame(const FrameInfo& fi) {
+		if (fi.frame == last)
+			return; // a second Output drawing the same frame
+		last = fi.frame;
+		ticks = pending.exchange(0, std::memory_order_relaxed);
+		rate += (std::min(ticks, 20) - rate) * 0.1f;
+		fast = fast ? rate > 1.f : rate > 2.f;
+	}
+};
+
+/** Replace the sample just recorded for an input. */
+static void retap(TheiaModule* m, int input, float volts) {
+	if (!((m->tapMask.load(std::memory_order_relaxed) >> input) & 1))
+		return;
+	CvTap& t = m->taps[input];
+	t.buf[(t.pos.load(std::memory_order_relaxed) - 1) & (TAP_SIZE - 1)] = volts;
+}
+
+/** Reads a whole number 0..15 that retap() stored as 0..5 V. Between two samples it takes one or the other, not a mix. */
+static std::string tapNumber(Builder& b, TheiaModule* m, int input) {
+	return "floor(15.0 * " + b.func(m, input) + string::f("(vec2(p.x, (floor(p.y * %d.0) + 0.5) / %d.0)) + 0.5)", CV_COLS, CV_COLS);
+}
+
 static void axisSwitch(TheiaWidget* w, float x, float y, int param) {
 	w->sw2(x, y, param, "V");
 	w->label(x, y + 6.f, "H", 7.5f);
@@ -124,8 +169,23 @@ struct Counter : TheiaModule {
 		initTaps();
 	}
 
+	RackClock clock;
+	bool videoClock = false;
+	int count = 0;
+
+	void process(const ProcessArgs& args) override {
+		TheiaModule::process(args);
+		if ((videoMask.load(std::memory_order_relaxed) >> CLK_INPUT) & 1)
+			return;
+		if (clock.process(inputs[CLK_INPUT].getVoltage()))
+			count = (count + (params[DIR_PARAM].getValue() > 0.5f ? 15 : 1)) & 15;
+		if (cvVoltage(RESET_INPUT) >= 1.f)
+			count = 0;
+		retap(this, CLK_INPUT, count / 3.f);
+	}
+
 	bool hasBuffer() override {
-		return inputs[CLK_INPUT].isConnected();
+		return videoClock;
 	}
 	std::string emitBuffer(Builder& b) override {
 		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, RESET_INPUT, b.par(this, AXIS_PARAM)) + ", 0.0)";
@@ -134,7 +194,10 @@ struct Counter : TheiaModule {
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
+		videoClock = b.isVideo(this, CLK_INPUT);
 		std::string v = b.shared(this, "v", "float", [&]() {
+			if (!videoClock)
+				return tapNumber(b, this, CLK_INPUT);
 			std::string mem = scanMemory(b, this);
 			std::string n = b.tmp("0.0");
 			std::string body = "    " + n + " += e;\n";
@@ -185,7 +248,7 @@ struct Shift : TheiaModule {
 		configSwitch(AXIS_PARAM, 0.f, 1.f, 0.f, "Shifts along", {"Each line (left to right)", "Each column (top to bottom)"});
 		configInput(CLK_INPUT, "Clock");
 		configInput(DATA_INPUT, "Data");
-		configOutput(Q1_OUTPUT, "Stage 1 (data, one clock late)");
+		configOutput(Q1_OUTPUT, "Stage 1 (the data at the last clock)");
 		configOutput(Q2_OUTPUT, "Stage 2");
 		configOutput(Q3_OUTPUT, "Stage 3");
 		configOutput(Q4_OUTPUT, "Stage 4");
@@ -193,26 +256,152 @@ struct Shift : TheiaModule {
 		initTaps();
 	}
 
+	enum Mode { SCAN, TIMED, PICTURES };
+	RackClock clock;
+	std::atomic<int> mode{SCAN};
+	/** Video clocks: a line carries on from the line before instead of starting empty. */
+	bool carryOn = true;
+	int stages = 0; // bit 3 = stage 1 ... bit 0 = stage 4
+
+	void process(const ProcessArgs& args) override {
+		TheiaModule::process(args);
+		if ((videoMask.load(std::memory_order_relaxed) >> CLK_INPUT) & 1)
+			return;
+		if (clock.process(inputs[CLK_INPUT].getVoltage()))
+			stages = (stages >> 1) | (cvVoltage(DATA_INPUT) >= 2.5f ? 8 : 0);
+		if (mode == TIMED)
+			retap(this, CLK_INPUT, stages / 3.f);
+	}
+
+	void frame(const FrameInfo& fi) override {
+		clock.frame(fi);
+	}
+
 	bool hasBuffer() override {
-		return inputs[CLK_INPUT].isConnected();
+		return mode != TIMED;
+	}
+	/** Pictures held on the last four ticks, one in each of the four channels, for a slow clock. */
+	std::string held(Builder& b, int k) {
+		static const char* ch[4] = {".r", ".g", ".b", ".a"};
+		std::string old = b.shared(this, "old", "vec4", [&]() { return "texture2D(" + b.bufferSampler(this) + ", vec2(p.x, 1.0 - p.y))"; });
+		std::string now = b.shared(this, "now", "float", [&]() { return "step(0.5, " + b.in(this, DATA_INPUT) + ")"; });
+		std::string n = b.shared(this, "n", "float", [&]() { return b.uni([this]() { return (float) clock.ticks; }); });
+		std::string e = now;
+		for (int t = k; t >= 0; t--)
+			e = string::f("(%s < %d.5 ? step(0.5, ", n.c_str(), t) + old + ch[k - t] + ") : " + e + ")";
+		return e;
+	}
+	std::string fast(Builder& b) {
+		return b.shared(this, "fast", "float", [&]() { return b.uni([this]() { return clock.fast ? 1.f : 0.f; }); });
 	}
 	std::string emitBuffer(Builder& b) override {
-		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, DATA_INPUT, b.par(this, AXIS_PARAM)) + ", 0.0)";
+		std::string c = scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)), d = scanInput(b, this, DATA_INPUT, b.par(this, AXIS_PARAM));
+		std::string x = "vec3(" + c + ", " + d + ", 0.0)";
+		if (mode == SCAN && carryOn)
+			return "vec3(" + c + ", " + d + ", " + lineEnd(b) + ".x)";
+		if (mode == PICTURES)
+			return "(" + fast(b) + " > 0.5 ? " + x + " : vec3(" + held(b, 0) + ", " + held(b, 1) + ", " + held(b, 2) + "))";
+		return x;
+	}
+	std::string emitBufferAlpha(Builder& b) override {
+		if (mode == SCAN && carryOn)
+			return lineEnd(b) + ".y";
+		return mode == PICTURES ? held(b, 3) : std::string("1.0");
+	}
+
+	/*
+	Carrying on from the line before. What a line starts with is the same for all of its pixels, so it is worked
+	out once a frame, in the last sample of the line before: the picture memory there also holds the stages at the
+	end of that line (blue) and whether the clock changes within it (alpha).
+	*/
+
+	/** `vec4 f(vec2 p, float k, float axis)`: the stored inputs at sample k of the scan. k below 0 is on an earlier line, or for columns in the frame before. */
+	std::string sampleAt(Builder& b, const std::string& mem) {
+		std::string n = string::f("at%d", b.counter++), N = string::f("%d.0", b.scanSteps);
+		b.funcDecl += "vec4 " + n + "(vec2 p, float k, float axis) {\n  float s = (mod(k, " + N + ") + 0.5) / " + N + ", back = floor(k / " + N + ");\n"
+			"  return " + mem + "(axis > 0.5 ? vec2(p.x, s) : vec2(s, fract(p.y + back / uRes.y)));\n}\n";
+		return n;
+	}
+
+	/** vec2: the stages at the end of this line as a number 0..15 over 15, and 1 if the clock changes within the line. */
+	std::string lineEnd(Builder& b) {
+		return b.shared(this, "end", "vec2", [&]() {
+			std::string at = sampleAt(b, scanMemory(b, this)), f = string::f("end%d", b.counter++);
+			int n = b.scanSteps;
+			std::string c = "vec2 " + f + "(vec2 p, float axis) {\n";
+			c += string::f("  if (mix(p.x, p.y, axis) < 1.0 - 1.0 / %d.0) return vec2(0.0);\n", n);
+			c += string::f("  float k = %d.0, value = 0.0, weight = 8.0, inside = 0.0;\n  vec4 m = ", n - 1) + at + "(p, k, axis);\n";
+			c += string::f("  for (int i = 1; i < %d; i++) {\n    if (i == %d && inside < 0.5) break;\n    k -= 1.0;\n    vec4 q = ", 4 * n, n) + at + "(p, k, axis);\n";
+			c += string::f("    if (i < %d && abs(m.r - q.r) > 0.5) inside = 1.0;\n", n);
+			c += "    if (m.r > 0.5 && q.r < 0.5) {\n      value += weight * step(0.5, m.g);\n      weight *= 0.5;\n      if (weight < 0.75) break;\n    }\n    m = q;\n  }\n";
+			c += "  return vec2(value / 15.0, inside);\n}\n";
+			b.funcDecl += c;
+			return f + "(p, " + b.par(this, AXIS_PARAM) + ")";
+		});
+	}
+
+	/** The four stages at this pixel. */
+	std::string scanOn(Builder& b, const std::string& mem) {
+		std::string at = sampleAt(b, mem), axis = b.par(this, AXIS_PARAM), f = string::f("on%d", b.counter++);
+		int n = b.scanSteps;
+		b.cost += 0.25 * n;
+		std::string c = "vec4 " + f + "(vec2 p, float axis) {\n  vec4 st = vec4(0.0);\n";
+		c += string::f("  float last = floor(mix(p.x, p.y, axis) * %d.0 - 0.5);\n", n);
+		c += "  if (" + at + string::f("(p, %d.0, axis).a > 0.5) {\n", n - 1);
+		c += "    vec4 e = " + at + "(p, -1.0, axis);\n    float v = floor(15.0 * e.b + 0.5), before = step(0.5, e.r);\n";
+		c += "    st = vec4(step(7.5, v), step(3.5, mod(v, 8.0)), step(1.5, mod(v, 4.0)), mod(v, 2.0));\n";
+		c += string::f("    vec2 go = vec2(1.0 - axis, axis) / %d.0, w = mix(vec2(0.0, p.y), vec2(p.x, 0.0), axis) + 0.5 * go;\n", n);
+		c += string::f("    for (int i = 0; i < %d; i++) {\n      if (float(i) > last) break;\n      vec4 m = ", n) + mem + "(w);\n";
+		c += "      if (m.r > 0.5 && before < 0.5) st = vec4(step(0.5, m.g), st.xyz);\n      before = m.r;\n      w += go;\n    }\n    return st;\n  }\n";
+		// the clock runs the other way across the picture: go from line to line instead, in steps of 1/240 of the picture
+		c += string::f("  vec2 q = axis > 0.5 ? vec2(p.x, (max(last, 0.0) + 0.5) / %d.0) : vec2((max(last, 0.0) + 0.5) / %d.0, p.y), d = vec2(axis, 1.0 - axis) / 240.0;\n", n, n);
+		c += "  vec4 m = " + mem + "(q);\n  float found = 0.0;\n  for (int i = 0; i < 720; i++) {\n    q = fract(q - d);\n    vec4 u = " + mem + "(q);\n";
+		c += "    if (m.r > 0.5 && u.r < 0.5) {\n      float x = step(0.5, m.g);\n      if (found < 0.5) st.x = x; else if (found < 1.5) st.y = x; else if (found < 2.5) st.z = x; else st.w = x;\n      found += 1.0;\n      if (found > 3.5) break;\n    }\n";
+		c += "    if (i == 240 && found < 0.5) break;\n    m = u;\n  }\n  return st;\n}\n";
+		b.funcDecl += c;
+		return f + "(p, " + axis + ")";
 	}
 
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
+		mode = b.isVideo(this, CLK_INPUT) ? SCAN : b.isVideo(this, DATA_INPUT) ? PICTURES : TIMED;
 		std::string q = b.shared(this, "q", "vec4", [&]() {
+			if (mode == TIMED) {
+				std::string n = b.tmp(tapNumber(b, this, CLK_INPUT));
+				return "vec4(step(7.5, " + n + "), step(3.5, mod(" + n + ", 8.0)), step(1.5, mod(" + n + ", 4.0)), mod(" + n + ", 2.0))";
+			}
 			std::string mem = scanMemory(b, this);
+			if (mode == SCAN && carryOn)
+				return scanOn(b, mem);
 			std::string st = b.tmp("vec4(0.0)", "vec4");
 			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec4(step(0.5, m.g), " + st + ".xyz), e);\n");
+			if (mode == PICTURES)
+				return "(" + fast(b) + " > 0.5 ? " + st + " : step(vec4(0.5), " + mem + "(p)))";
 			return st;
 		});
 		static const char* ch[4] = {".x", ".y", ".z", ".w"};
 		if (o == MIX_OUTPUT)
 			return "dot(" + q + ", vec4(8.0, 4.0, 2.0, 1.0)) / 15.0";
 		return q + ch[clamp(o, 0, 3)];
+	}
+
+	int variant() override {
+		return carryOn ? 2 : 1;
+	}
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "carryOn", json_boolean(carryOn));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		if (json_t* j = json_object_get(rootJ, "carryOn"))
+			carryOn = json_boolean_value(j);
+	}
+	void fromJson(json_t* rootJ) override {
+		// patches from before the option existed keep their look
+		carryOn = false;
+		TheiaModule::fromJson(rootJ);
 	}
 };
 
@@ -228,6 +417,17 @@ struct ShiftWidget : TheiaWidget {
 		out(colM(2, 4), 76.f, Shift::Q3_OUTPUT, "3");
 		out(colM(3, 4), 76.f, Shift::Q4_OUTPUT, "4");
 		out(col(0, 1), 100.f, Shift::MIX_OUTPUT, "MIX");
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		TheiaWidget::appendContextMenu(menu);
+		Shift* m = dynamic_cast<Shift*>(module);
+		if (!m)
+			return;
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("With a video clock, each line", {"Starts empty", "Carries on from the line before"},
+			[m]() { return (size_t) m->carryOn; },
+			[m](size_t i) { m->carryOn = i == 1; }));
 	}
 };
 
@@ -253,23 +453,74 @@ struct Latch : TheiaModule {
 		initTaps();
 	}
 
+	RackClock clock;
+	bool videoClock = false, videoData = false;
+	bool held[3] = {};
+
+	void process(const ProcessArgs& args) override {
+		TheiaModule::process(args);
+		if ((videoMask.load(std::memory_order_relaxed) >> CLK_INPUT) & 1)
+			return;
+		bool tick = clock.process(inputs[CLK_INPUT].getVoltage());
+		for (int i = 0; i < 3; i++) {
+			if (tick)
+				held[i] = cvVoltage(D_INPUT + i) >= 2.5f;
+			if (inputs[CLK_INPUT].isConnected() && !((videoMask.load(std::memory_order_relaxed) >> (D_INPUT + i)) & 1))
+				retap(this, D_INPUT + i, held[i] ? 5.f : 0.f);
+		}
+	}
+
+	void frame(const FrameInfo& fi) override {
+		clock.frame(fi);
+	}
+
 	bool hasBuffer() override {
-		return inputs[CLK_INPUT].isConnected();
+		return videoClock || videoData;
+	}
+	/** What the picture memory holds for data input i: the input at the scan's samples, or the picture kept since the last tick. */
+	std::string store(Builder& b, int i) {
+		static const char* ch[3] = {".g", ".b", ".a"};
+		std::string x = scanInput(b, this, D_INPUT + i, b.par(this, AXIS_PARAM));
+		if (videoClock)
+			return x;
+		std::string old = b.shared(this, "old", "vec4", [&]() { return "texture2D(" + b.bufferSampler(this) + ", vec2(p.x, 1.0 - p.y))"; });
+		return "(" + fast(b) + " > 0.5 ? " + x + " : (" + b.uni([this]() { return (float) clock.ticks; }) + " > 0.5 ? step(0.5, " + b.in(this, D_INPUT + i) + ") : step(0.5, " + old + ch[i] + ")))";
+	}
+	std::string fast(Builder& b) {
+		return b.shared(this, "fast", "float", [&]() { return b.uni([this]() { return clock.fast ? 1.f : 0.f; }); });
 	}
 	std::string emitBuffer(Builder& b) override {
-		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, D_INPUT, b.par(this, AXIS_PARAM)) + ", " + scanInput(b, this, D_INPUT + 1, b.par(this, AXIS_PARAM)) + ")";
+		return "vec3(" + scanInput(b, this, CLK_INPUT, b.par(this, AXIS_PARAM)) + ", " + store(b, 0) + ", " + store(b, 1) + ")";
 	}
 	std::string emitBufferAlpha(Builder& b) override {
-		return scanInput(b, this, D_INPUT + 2, b.par(this, AXIS_PARAM));
+		return store(b, 2);
 	}
 
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, CLK_INPUT))
 			return "0.0";
+		videoClock = b.isVideo(this, CLK_INPUT);
+		videoData = false;
+		for (int i = 0; i < 3; i++)
+			videoData = videoData || b.isVideo(this, D_INPUT + i);
 		std::string q = b.shared(this, "q", "vec3", [&]() {
+			std::string timed;
+			if (!videoClock) {
+				for (int i = 0; i < 3; i++)
+					timed += std::string(i ? ", " : "vec3(") + (b.isVideo(this, D_INPUT + i) ? "0.0" : "step(0.5, " + b.in(this, D_INPUT + i) + ")");
+				timed += ")";
+				if (!videoData)
+					return timed;
+			}
 			std::string mem = scanMemory(b, this);
 			std::string st = b.tmp("vec3(0.0)", "vec3");
 			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", step(vec3(0.5), m.gba), e);\n");
+			if (!videoClock) {
+				std::string isPic = "vec3(";
+				for (int i = 0; i < 3; i++)
+					isPic += std::string(i ? ", " : "") + (b.isVideo(this, D_INPUT + i) ? "1.0" : "0.0");
+				return "mix(" + timed + ", (" + fast(b) + " > 0.5 ? " + st + " : step(vec3(0.5), " + mem + "(p).gba)), " + isPic + "))";
+			}
 			return st;
 		});
 		static const char* ch[3] = {".x", ".y", ".z"};
@@ -438,9 +689,10 @@ struct Store : TheiaModule {
 		initTaps();
 	}
 
-	float pixelScale = 1.f;
+	float pixelScale = 1.f, tempo = 1.f;
 	void frame(const FrameInfo& fi) override {
 		pixelScale = fi.pixelScale;
+		tempo = (float) fi.tempo;
 	}
 
 	bool hasBuffer() override {
@@ -464,10 +716,10 @@ struct Store : TheiaModule {
 		std::string frz = b.uni([this]() { return (params[FREEZE_PARAM].getValue() > 0.5f || cvVoltage(FREEZE_INPUT) > 1.f) ? 1.f : 0.f; });
 		std::string keep = b.uni([this]() {
 			float k = 1.f - clamp(params[PERSIST_PARAM].getValue() + 0.2f * cvVoltage(PERSIST_INPUT), 0.f, 1.f);
-			return 1.f - 0.3f * k * k;
+			return std::pow(1.f - 0.3f * k * k, tempo);
 		});
-		std::string dx = b.uni([this]() { return scroll(clamp(params[SCROLLX_PARAM].getValue() + 0.2f * cvVoltage(SCROLLX_INPUT), -1.f, 1.f)); });
-		std::string dy = b.uni([this]() { return scroll(clamp(params[SCROLLY_PARAM].getValue() + 0.2f * cvVoltage(SCROLLY_INPUT), -1.f, 1.f)); });
+		std::string dx = b.uni([this]() { return tempo * scroll(clamp(params[SCROLLX_PARAM].getValue() + 0.2f * cvVoltage(SCROLLX_INPUT), -1.f, 1.f)); });
+		std::string dy = b.uni([this]() { return tempo * scroll(clamp(params[SCROLLY_PARAM].getValue() + 0.2f * cvVoltage(SCROLLY_INPUT), -1.f, 1.f)); });
 		std::string old = b.tmp("texture2D(" + self + ", vUv + vec2(-" + dx + ", " + dy + ") * (1.0 - " + frz + ")).rgb", "vec3");
 		return "mix(" + old + " * mix(" + keep + ", 1.0, " + frz + "), vec3(" + r + ", " + g + ", " + bl + "), " + key + " * (1.0 - " + frz + "))";
 	}

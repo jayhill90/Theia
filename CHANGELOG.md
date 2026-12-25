@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.9
+
+- Shift: stages 2, 3 and 4 now work with every kind of clock. They used to need several clock pulses within one line of the picture.
+- Shift, Counter and Latch now work with ordinary Rack clocks. They keep their state from one clock pulse to the next, and Shift and Latch can hold whole pictures.
+- Shift with a video clock: each line carries on from the line before, as on hardware. Shift modules in saved patches keep starting each line empty; the right-click menu changes that.
+- Counter and Latch in saved patches look different if a clock from an ordinary Rack module drives them, because they now count and hold.
+- Switching Sync's format no longer makes moving pictures jump. Drift, slow and free-running oscillators, Perspective and other movement carry on from where they were.
+- "Patterns look the same in every format" now also keeps the speed: free-running oscillators drift and roll as they do at 720p 60, and sound draws the same number of waves. Feedback, Store, Delay, Noise and Dual VCO's FRAMES range no longer change speed with the frame rate. Patches with this option on can move differently from before in formats other than 720p 60.
+- Feedback trails, Store and Delay keep their picture when the format changes. They used to go black.
+- Recording stops when only the frame rate changes, for example from 1080p 60 to 1080p 30. It used to carry on and play back at the wrong speed.
+
 ## 2.3.8
 
 Saved patches from earlier versions open and look the same. Counter, Shift, Latch and video clocks into Dual VCO now react one frame later.

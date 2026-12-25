@@ -631,7 +631,10 @@ struct Delay : TheiaModule {
 		return HIST_COLS * HIST_ROWS;
 	}
 
+	/** In matched formats the delay is in frames of 60 per second. */
+	float tempo = 1.f;
 	void frame(const FrameInfo& fi) override {
+		tempo = (float) fi.tempo;
 		historyFreeze = params[FREEZE_PARAM].getValue() > 0.5f || cvVoltage(FREEZE_INPUT) > 1.f;
 	}
 
@@ -650,7 +653,7 @@ struct Delay : TheiaModule {
 			std::string s = b.sampler([this]() { return historyTex; });
 			std::string latest = b.uni([this]() { return historyLatest; });
 			int n = HIST_COLS * HIST_ROWS;
-			std::string d = b.tmp(string::f("clamp(", n) + b.par(this, TIME_PARAM) + " + " + b.par(this, AMT_PARAM) + " * " + b.in(this, TIME_INPUT) + string::f(", 0.0, 1.0) * %d.0", n - 1));
+			std::string d = b.tmp(string::f("clamp(", n) + b.par(this, TIME_PARAM) + " + " + b.par(this, AMT_PARAM) + " * " + b.in(this, TIME_INPUT) + string::f(", 0.0, 1.0) * min(%d.0 / ", n - 1) + b.uni([this]() { return tempo; }) + string::f(", %d.0)", n - 1));
 			std::string q = b.tmp("clamp(vec2(p.x, 1.0 - p.y), vec2(0.003, 0.005), vec2(0.997, 0.995))", "vec2");
 			// frame `k` frames ago: one tile of the sheet
 			auto tile = [&](const std::string& k) {

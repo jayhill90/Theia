@@ -176,14 +176,21 @@ struct Feedback : TheiaModule {
 		initTaps();
 	}
 
+	/** The picture goes round once per frame. In matched formats a slower frame rate turns it further each time. */
+	float tempo = 1.f;
+	void frame(const FrameInfo& fi) override {
+		tempo = (float) fi.tempo;
+	}
+
 	std::string emit(Builder& b, int o) override {
 		std::string c = b.shared(this, "c", "vec3", [&]() {
-			std::string ang = b.tmp("0.0174532925 * " + b.par(this, ROTATE_PARAM) + " + 6.2831853 * " + b.in(this, ROTATE_INPUT));
-			std::string zoom = b.tmp("exp2(" + b.par(this, ZOOM_PARAM) + " + " + b.in(this, ZOOM_INPUT) + ")");
+			std::string k = b.uni([this]() { return tempo; });
+			std::string ang = b.tmp(k + " * (0.0174532925 * " + b.par(this, ROTATE_PARAM) + " + 6.2831853 * " + b.in(this, ROTATE_INPUT) + ")");
+			std::string zoom = b.tmp("exp2(" + k + " * (" + b.par(this, ZOOM_PARAM) + " + " + b.in(this, ZOOM_INPUT) + "))");
 			std::string asp = "(uRes.x / uRes.y)";
 			std::string q = b.tmp("(p - 0.5) * vec2(" + asp + ", 1.0) / " + zoom, "vec2");
 			std::string r = b.tmp("vec2(" + q + ".x * cos(" + ang + ") - " + q + ".y * sin(" + ang + "), " + q + ".x * sin(" + ang + ") + " + q + ".y * cos(" + ang + "))", "vec2");
-			return "prevFrameOf(" + b.prev() + ", " + r + " / vec2(" + asp + ", 1.0) + 0.5 - 0.5 * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + "))";
+			return "prevFrameOf(" + b.prev() + ", " + r + " / vec2(" + asp + ", 1.0) + 0.5 - 0.5 * " + k + " * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + "))";
 		});
 		switch (o) {
 			case R_OUTPUT: return c + ".r";

@@ -512,6 +512,8 @@ struct Noise : TheiaModule {
 	enum { THEIA_ENUMS_END };
 
 	float seed = 0.f;
+	double ticks = 0.0; // 60 per second in matched formats, one per frame otherwise
+	int64_t last = INT64_MIN;
 
 	Noise() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -535,7 +537,9 @@ struct Noise : TheiaModule {
 			return;
 		// new pattern every `hold` frames: 1 at full rate, about a second at the bottom
 		int64_t hold = 1 + (int64_t)((1.f - rate) * (1.f - rate) * 60.f);
-		seed = (float)((fi.frame / hold) % 4096) * 0.618034f;
+		ticks = last == INT64_MIN ? (double) fi.frame : ticks + (fi.frame > last ? (double) (fi.frame - last) * fi.tempo : 0.0);
+		last = fi.frame;
+		seed = (float)(((int64_t) (ticks + 1e-6) / hold) % 4096) * 0.618034f;
 	}
 
 	std::string emit(Builder& b, int o) override {

@@ -57,13 +57,13 @@ Sets the video format for the whole patch and gives ordinary Rack modules frame-
 
 Controls
 - **FORMAT**: 720p 60, 1080p 60, 1080p 30, NTSC 640x480 59.94, PAL 768x576 50, 4:3 1440x1080, square 1080, vertical 1080x1920, 1440p 60, 4K 30, 4K 60. The two readouts show the size and frame rate.
-- **Right-click menu > Patterns look the same in every format**: on, VCO, Quad and Dual VCO draw the same number of bars whatever the format, and Noise grain and Store's mosaic keep their size on screen. Their readouts show the frequency actually in use. Off, oscillators keep their frequency in Hz, so a bigger format shows fewer vertical bars, as on real hardware. It is on for Sync modules you add from now on and off in patches saved before version 2.3.5.
+- **Right-click menu > Patterns look the same in every format**: the picture is the one you get at 720p 60, whatever the format. VCO, Quad and Dual VCO draw as many bars and drift or roll at the same speed, sound and other Rack signals draw as many waves, and Noise grain and Store's mosaic keep their size. Feedback, Store trails and scrolling, Delay, Noise and Dual VCO's FRAMES range keep their speed at other frame rates. The readouts show the frequency actually in use. Off, oscillators keep their frequency in Hz, so the number of bars and how fast free-running ones drift or roll changes with the format, as on real hardware. Movement timed in seconds, such as Drift and Perspective's MOVE, is the same either way. It is on for Sync modules you add from now on and off in patches saved before version 2.3.5.
 
 Outputs
 - **FRAME**: 10 V pulse at the start of every frame.
 - **RAMP**: 0 to 10 V ramp over each frame.
 - **FIELD**: gate that alternates every frame.
-- **V/OCT**: the frame rate as a pitch voltage.
+- **V/OCT**: the frame rate as a pitch voltage. With matching patterns on it is an octave higher at 30 fps, so that the wave drawn stays the same.
 
 Tips
 - All four outputs are normal CV for audio modules, not video. Use FRAME to hard-sync an audio oscillator, or V/OCT to tune one to the frame rate; its waveform then stands still when patched into a Theia input.
@@ -1228,11 +1228,11 @@ Outputs
 
 <img src="modules/Counter.png" alt="Counter panel" height="380" align="right">
 
-Counts clock pulses across each line (or down each column) and starts again at the edge.
+Counts clock pulses. With a clock from another Theia module it counts across each line (or down each column) and starts again at the edge. With an ordinary Rack clock it counts in time, and the whole picture steps together.
 
 Controls
 - **DOWN / UP**
-- **SCAN**: H counts along lines, V down columns.
+- **SCAN**: H counts along lines, V down columns. It has no effect with an ordinary Rack clock.
 
 Inputs
 - **CLOCK**
@@ -1247,16 +1247,23 @@ Outputs
 
 <img src="modules/Shift.png" alt="Shift panel" height="380" align="right">
 
-Passes the data input along four stages, one stage per clock pulse. Each stage is the picture delayed by one more clock.
+Passes the data input along four stages, one stage per clock pulse. Stage 1 is the data at the last clock pulse, stage 2 the one before that, and so on.
 
 Controls
-- **SCAN**.
+- **SCAN**: H shifts along lines, V down columns. It has no effect with an ordinary Rack clock.
+- **Right-click menu > With a video clock, each line**: starts empty, or carries on from the line before, as on hardware. Shift modules in patches from before 2.3.9 start empty.
 
 Inputs
-- **CLOCK, DATA**.
+- **CLOCK**: bars from another Theia module, or an ordinary Rack clock.
+- **DATA**: on above 2.5 V. It can be a picture or a gate.
 
 Outputs
-- **1 to 4**, **MIX**.
+- **1 to 4**.
+- **MIX**: all four as 16 grey levels.
+
+Tips
+- With a slow Rack clock and a picture as data, each stage holds a whole picture: a moving shape leaves four copies of itself behind.
+- Clock bars should change along the SCAN direction. If they run the other way, Shift steps from bar to bar instead, which uses more GPU time.
 
 <br clear="right">
 
@@ -1264,10 +1271,10 @@ Outputs
 
 <img src="modules/Latch.png" alt="Latch panel" height="380" align="right">
 
-Three sample-and-holds for on/off signals: each output takes the value of its data input at every clock pulse and holds it until the next.
+Three sample-and-holds for on/off signals: each output takes the value of its data input at every clock pulse and holds it until the next. With an ordinary Rack clock and a picture as data, it holds the whole picture.
 
 Controls
-- **SCAN**.
+- **SCAN**: H works along lines, V down columns. It has no effect with an ordinary Rack clock.
 
 Inputs
 - **CLOCK**; **D** x3.

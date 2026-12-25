@@ -45,6 +45,7 @@ struct DualVCO : TheiaModule {
 	double fps = 60.0;
 	/** Set each frame: stretch of the H and V ranges to match other formats (see FrameInfo). */
 	double scaleH = 1.0, scaleV = 1.0;
+	bool match = false;
 	/** Set by the engine while the SYNC input (as CV) is high, and latched so a short trigger between two video frames is not missed. */
 	std::atomic<bool> gate[2];
 	std::atomic<bool> sawHigh[2];
@@ -89,13 +90,20 @@ struct DualVCO : TheiaModule {
 		return clamp((int) std::round(std::pow(100.0, 1.0 - (double) tune(i))), 1, 100);
 	}
 
+	double formatScale(int i) {
+		// the SECONDS range is real time in every format
+		double lo = range(rangeIndex(i)).lo;
+		return lo >= 20000.0 ? scaleH : (lo >= 1.0 ? scaleV : 1.0);
+	}
+
 	double currentFreq(int i) {
 		const Range& r = range(rangeIndex(i));
-		if (r.lo <= 0.0)
-			return fps / framesPerCycle(i);
-		// the SECONDS range is real time in every format
-		double k = r.lo >= 20000.0 ? scaleH : (r.lo >= 1.0 ? scaleV : 1.0);
-		return k * r.lo * std::pow(100.0, (double) tune(i));
+		if (r.lo <= 0.0) {
+			int n = framesPerCycle(i);
+			// matched formats count frames of 60 per second, but nothing can blink faster than every other frame
+			return (match && n > 1) ? std::min(60.0 / n, 0.5 * fps) : fps / n;
+		}
+		return formatScale(i) * r.lo * std::pow(100.0, (double) tune(i));
 	}
 
 	std::string readout(int i) {
@@ -130,9 +138,10 @@ struct DualVCO : TheiaModule {
 		fps = fi.fps;
 		scaleH = fi.scaleH;
 		scaleV = fi.scaleV;
+		match = fi.match;
 		for (int i = 0; i < 2; i++) {
 			const Range& r = range(rangeIndex(i));
-			core[i].advance(currentFreq(i), fi, r.sync);
+			core[i].advance(currentFreq(i), fi, r.sync, formatScale(i));
 			// A clock patched as CV. Locked ranges already restart every line or frame, so there it has nothing to add.
 			bool trig = sawHigh[i].exchange(false);
 			bool high = gate[i].load(std::memory_order_relaxed);

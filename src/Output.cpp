@@ -324,6 +324,33 @@ struct BufferTarget {
 	Pass pass;
 };
 
+/** Numbers the video frames. Counted from the start of the engine the number depends on the frame rate and the
+sample rate, so changing either would throw everything that moves far back or ahead. This count just carries on.
+All Outputs share it, because they share the modules. */
+struct FrameCount {
+	engine::Engine* engine = NULL;
+	double fps = 0.0, sr = 0.0;
+	int64_t shift = 0, newest = 0, newestAbs = 0;
+
+	int64_t number(int64_t abs, double f, double s) {
+		if (engine != APP->engine) {
+			engine = APP->engine;
+			shift = 0;
+			newest = newestAbs = abs;
+		}
+		else if (f != fps || s != sr || abs < newestAbs - (int64_t) f) {
+			shift = newest + 1 - abs;
+			newestAbs = abs;
+		}
+		fps = f;
+		sr = s;
+		newestAbs = std::max(newestAbs, abs);
+		newest = std::max(newest, abs + shift);
+		return abs + shift;
+	}
+};
+static FrameCount frameCount;
+
 struct Renderer : PassHost {
 	/** Part of the patch drawn into a texture before the picture itself, see Builder::func. */
 	struct PrePass {
@@ -402,10 +429,33 @@ struct Renderer : PassHost {
 		glClear(GL_COLOR_BUFFER_BIT);
 	}
 
+	/** Copy what a texture held into its replacement of another size, so that trails and stored pictures survive
+	a change of format. Leaves `fbo` bound for drawing. */
+	void carryOver(GLuint from, int fw, int fh, GLuint to, int tw, int th) {
+		if (!from || !to || fw <= 0 || fh <= 0)
+			return;
+		GLuint reader = 0;
+		glGenFramebuffers(1, &reader);
+		glDisable(GL_SCISSOR_TEST);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, reader);
+		glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, from, 0);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, to, 0);
+		// nearest: some modules keep numbers in there, which must not be mixed
+		if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+			glBlitFramebuffer(0, 0, fw, fh, 0, 0, tw, th, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glDeleteFramebuffers(1, &reader);
+	}
+
 	void ensureTargets(int nw, int nh) {
 		if (!fbo)
 			glGenFramebuffers(1, &fbo);
 		hi = module && module->precision == 1 && floatOk;
+		GLuint last = tex[0] ? tex[cur] : 0;
+		if (last)
+			glDeleteTextures(1, &tex[cur ^ 1]);
+		tex[0] = tex[1] = 0;
 		for (int attempt = 0; attempt < 2; attempt++) {
 			if (tex[0])
 				glDeleteTextures(2, tex);
@@ -422,6 +472,10 @@ struct Renderer : PassHost {
 			WARN("Theia: 16-bit picture not available on this graphics driver, using 8-bit");
 			floatOk = false;
 			hi = false;
+		}
+		if (last) {
+			carryOver(last, w, h, tex[0], nw, nh);
+			glDeleteTextures(1, &last);
 		}
 		if (!cvTex) {
 			glGenTextures(1, &cvTex);
@@ -443,10 +497,14 @@ struct Renderer : PassHost {
 	void ensureBuffer(BufferTarget& t) {
 		if (t.tex[0] && t.w == w && t.h == h && t.hi == hi)
 			return;
-		if (t.tex[0])
-			glDeleteTextures(2, t.tex);
-		t.tex[0] = t.tex[1] = 0;
-		if (t.atlas)
+		GLuint last = t.hist > 0 ? t.atlas : t.tex[t.cur];
+		int lastW = t.hist > 0 ? t.tw * HIST_COLS : t.w, lastH = t.hist > 0 ? t.th * HIST_ROWS : t.h;
+		for (int i = 0; i < 2; i++) {
+			if (t.tex[i] && t.tex[i] != last)
+				glDeleteTextures(1, &t.tex[i]);
+			t.tex[i] = 0;
+		}
+		if (t.atlas && t.atlas != last)
 			glDeleteTextures(1, &t.atlas);
 		t.atlas = 0;
 		if (t.hist > 0) {
@@ -467,9 +525,12 @@ struct Renderer : PassHost {
 			clearTexture(t.atlas);
 			makeTexture(t.tex[0], t.tw, t.th, GL_CLAMP_TO_EDGE);
 			clearTexture(t.tex[0]);
-			t.idx = 0;
+			if (last)
+				carryOver(last, lastW, lastH, t.atlas, t.tw * HIST_COLS, t.th * HIST_ROWS);
+			else
+				t.idx = 0;
 			t.module->historyTex = t.atlas;
-			t.module->historyLatest = 0.f;
+			t.module->historyLatest = (float) t.idx;
 		}
 		else {
 			for (int i = 0; i < 2; i++) {
@@ -488,7 +549,14 @@ struct Renderer : PassHost {
 					}
 				}
 			}
+			carryOver(last, lastW, lastH, t.tex[0], w, h);
+			if (last && t.module->bufferMipmaps()) {
+				glBindTexture(GL_TEXTURE_2D, t.tex[0]);
+				glGenerateMipmap(GL_TEXTURE_2D);
+			}
 		}
+		if (last)
+			glDeleteTextures(1, &last);
 		t.w = w;
 		t.h = h;
 		t.hi = hi;
@@ -786,18 +854,22 @@ struct Renderer : PassHost {
 		}
 	}
 
-	void uploadCv(double sr, int64_t vf) {
+	/** `vf` counts from the start of the engine. With `match`, a picture shows the last 1/60 s of the signals in
+	every format, so that sound draws as many bars at 30 frames per second as at 60. */
+	void uploadCv(double sr, int64_t vf, bool match) {
 		if (cvSlots.empty())
 			return;
 		double spf = sr / fps;
 		for (size_t i = 0; i < cvSlots.size(); i++) {
+			double span = match && !cvSlots[i].wholeFrame ? sr / 60.0 : spf;
+			double start = (double) (vf + 1) * spf - span;
 			TheiaModule* m = cvSlots[i].module;
 			CvTap& t = m->taps[cvSlots[i].inputId];
 			int64_t pos = (int64_t) t.pos.load(std::memory_order_relaxed);
 			int64_t tf = m->tapFrame.load(std::memory_order_relaxed);
 			float* row = &cvData[i * CV_COLS];
 			for (int c = 0; c < CV_COLS; c++) {
-				int64_t e = (int64_t)(((double) vf + (c + 0.5) / CV_COLS) * spf);
+				int64_t e = (int64_t) (start + (c + 0.5) / CV_COLS * span);
 				int64_t back = std::min(std::max(tf - e, (int64_t) 0), (int64_t) TAP_SIZE - 1);
 				row[c] = t.buf[(uint32_t)(pos - 1 - back) & (TAP_SIZE - 1)] * 0.2f;
 			}
@@ -845,7 +917,8 @@ struct Renderer : PassHost {
 		double sr = APP->engine->getSampleRate();
 		int64_t ef = engineNow(live);
 		// One frame behind the engine, so a full frame of CV history exists.
-		int64_t vf = (int64_t) std::floor((double) ef / sr * fps) - 1;
+		int64_t vfAbs = (int64_t) std::floor((double) ef / sr * fps) - 1;
+		int64_t vf = frameCount.number(vfAbs, fps, sr);
 		// a block that comes a little early must not run the picture backwards
 		if (live && lastFrame != INT64_MIN && vf < lastFrame && lastFrame - vf < (int64_t) fps)
 			vf = lastFrame;
@@ -868,10 +941,12 @@ struct Renderer : PassHost {
 			info.scaleH = info.lineRate / 47280.0;
 			info.scaleV = fps / 60.0;
 			info.pixelScale = std::min(w, h) / 720.f;
+			info.match = true;
+			info.tempo = 60.0 / fps;
 		}
 		for (TheiaModule* m : modules)
 			m->frame(info);
-		uploadCv(sr, vf);
+		uploadCv(sr, vfAbs, info.match);
 
 		int next = cur ^ 1;
 		glDisable(GL_BLEND);
@@ -1125,6 +1200,7 @@ struct TheiaDisplay : widget::Widget {
 	bool recActive = false;
 	bool recFirst = false;
 	int recW = 0, recH = 0;
+	double recFps = 0.0;
 	double recStart = 0.0;
 	std::vector<uint8_t> pixels;
 	int img[2] = {-1, -1};
@@ -1298,6 +1374,7 @@ struct TheiaDisplay : widget::Widget {
 				recFirst = true;
 				recW = r.w;
 				recH = r.h;
+				recFps = r.fps;
 				note = "";
 				if (module->exactRec)
 					exactBegin();
@@ -1306,7 +1383,7 @@ struct TheiaDisplay : widget::Widget {
 				module->params[TheiaOutput::REC_PARAM].setValue(0.f);
 			}
 		}
-		else if (recActive && (!wantRec || rec.failed.load() || r.w != recW || r.h != recH)) {
+		else if (recActive && (!wantRec || rec.failed.load() || r.w != recW || r.h != recH || r.fps != recFps)) {
 			exactEnd();
 			rec.stop();
 			recActive = false;

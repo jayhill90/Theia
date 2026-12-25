@@ -33,7 +33,7 @@ Rack's audio engine cannot run at video rates, so Theia does not push video down
 - **Time:** frames are locked to the audio engine's sample clock. **Sync** sets the format and gives you frame-locked CV (frame pulse, frame ramp, 1 V/oct of the frame rate) so audio oscillators can be tuned or hard-synced to the picture.
 - **Cable loops** between video modules are broken with black. For video feedback use **Feedback**, which returns the previous output frame, or **Store**, whose outputs are one frame late.
 - Every patched video output also carries a voltage: its signal scanned corner to corner once per frame, 5 V = white. This needs an Output module in the patch.
-- Counter, Shift, Latch and the video clock inputs of Dual VCO replay their clock along each line (or column) in 96 steps (192 or 384 from Output's menu). They read a stored copy of their inputs, so they see the clock as it was one frame ago and their cost does not grow with the patch in front of them.
+- Counter, Shift, Latch and the video clock inputs of Dual VCO replay a clock that comes from another Theia module along each line (or column) in 96 steps (192 or 384 from Output's menu). They read a stored copy of their inputs, so they see the clock as it was one frame ago and their cost does not grow with the patch in front of them. With an ordinary Rack clock, Counter, Shift and Latch run in time and keep their state.
 - **One cable for colour:** when only the R input of a colour module is patched, from the R output of another colour module, G and B follow. It is on for newly added modules and off in patches saved before 2.3; each module has a switch in its right-click menu.
 
 ## Modules
@@ -127,7 +127,7 @@ Rack's module browser shows the modules in this order when the search box is emp
 |---|---|
 | [Logic](docs/manual.md#logic) | Two-input gates: AND, OR, XOR, NAND, NOR, XNOR. |
 | [Counter](docs/manual.md#counter) | 4-bit up/down counter with bit and staircase outputs. |
-| [Shift](docs/manual.md#shift) | 4-bit shift register. |
+| [Shift](docs/manual.md#shift) | 4-bit shift register for bars, gates or whole pictures. |
 | [Latch](docs/manual.md#latch) | Triple D flip-flop with shared clock. |
 
 ### Sound, rhythm and movement (yellow)

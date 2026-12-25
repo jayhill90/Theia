@@ -74,7 +74,9 @@ struct Sync : engine::Module, SyncSource {
 		outputs[FRAME_OUTPUT].setVoltage(ph < 0.1 ? 10.f : 0.f);
 		outputs[VSAW_OUTPUT].setVoltage(10.f * (float) ph);
 		outputs[FIELD_OUTPUT].setVoltage((((int64_t) n) & 1) ? 10.f : 0.f);
-		outputs[VOCT_OUTPUT].setVoltage((float) std::log2(f.fps / (double) dsp::FREQ_C4));
+		// matched formats draw the last 1/60 s of a signal: at 30 fps an oscillator needs two cycles per frame to look the same
+		double pitch = match ? f.fps * std::round(60.0 / f.fps) : f.fps;
+		outputs[VOCT_OUTPUT].setVoltage((float) std::log2(pitch / (double) dsp::FREQ_C4));
 	}
 };
 
@@ -225,7 +227,7 @@ struct VCO : TheiaModule {
 
 	void frame(const FrameInfo& fi) override {
 		fscale = scaleFor(fi);
-		core.advance(currentFreq() * fscale, fi, (int) std::round(params[SYNC_PARAM].getValue()));
+		core.advance(currentFreq() * fscale, fi, (int) std::round(params[SYNC_PARAM].getValue()), fscale);
 	}
 
 	std::string emit(Builder& b, int o) override {
@@ -311,7 +313,7 @@ struct Quad : TheiaModule {
 
 	void frame(const FrameInfo& fi) override {
 		fscale = scaleFor(fi);
-		core.advance(currentFreq() * fscale, fi, 0);
+		core.advance(currentFreq() * fscale, fi, 0, fscale);
 	}
 
 	std::string emit(Builder& b, int o) override {
