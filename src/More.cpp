@@ -198,15 +198,23 @@ struct DualVCO : TheiaModule {
 				return "fract(" + at("p") + " + " + pm + ")";
 			// A video clock: walk along the line (or column) to find where the cycle last restarted.
 			// Locked ranges restart at each rising edge; the others are held wherever the clock is high.
-			std::string mem = scanMemory(b, this), chan = i ? "g" : "r";
+			std::string mem = scanMemory(b, this);
 			std::string locked = b.uni([this, i]() { return range(rangeIndex(i)).sync ? 1.f : 0.f; });
-			std::string axis = b.uni([this, i]() { return (float) range(rangeIndex(i)).axis; });
-			std::string ep = b.tmp("vec2(0.0)", "vec2");
-			std::string has = b.tmp("0.0");
-			scanLoop(b, mem, "m." + chan, axis,
-				"    float g = mix(c, e, " + locked + ");\n"
-				"    " + ep + " = mix(" + ep + ", sp, g);\n"
-				"    " + has + " = max(" + has + ", g);\n");
+			std::function<float()> axisOf = [this, i]() { return (float) range(rangeIndex(i)).axis; };
+			std::string axis = b.uni(axisOf);
+			// the sample where the cycle last restarted, and whether there was one
+			std::string found = b.tmp(b.scanned(this, i, [this, i, axisOf](Builder& sb) {
+				std::string locked = sb.uni([this, i]() { return range(rangeIndex(i)).sync ? 1.f : 0.f; });
+				std::string k = sb.tmp("0.0"), has = sb.tmp("0.0");
+				scanLoop(sb, scanMemory(sb, this), i ? "m.g" : "m.r", sb.uni(axisOf),
+					"    float g = mix(c, e, " + locked + ");\n"
+					"    " + k + " = mix(" + k + ", float(i), g);\n"
+					"    " + has + " = max(" + has + ", g);\n");
+				return "vec4(" + k + ", " + has + ", 0.0, 1.0)";
+			}, axisOf), "vec4");
+			std::string sx = b.tmp("(" + found + string::f(".x + 0.5) / %d.0", b.scanSteps));
+			std::string ep = b.tmp("mix(vec2(" + sx + ", p.y), vec2(p.x, " + sx + "), " + axis + ")", "vec2");
+			std::string has = found + ".y";
 			std::string held = b.tmp("step(0.5, " + mem + "(p)." + (i ? "a" : "b") + ") * (1.0 - " + locked + ")");
 			return "fract(" + at("p") + " - " + has + " * " + at(ep) + " + " + pm + ") * (1.0 - " + held + ")";
 		});

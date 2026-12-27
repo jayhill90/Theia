@@ -1,7 +1,7 @@
 {
   "slug": "Theia",
   "name": "Theia",
-  "version": "2.3.9",
+  "version": "2.3.10",
   "license": "GPL-3.0-or-later",
   "brand": "Theia",
   "author": "Jay Hill",
@@ -29,6 +29,15 @@
       "tags": [
         "Visual",
         "Recording"
+      ]
+    },
+    {
+      "slug": "Monitor",
+      "name": "Monitor",
+      "description": "System: Waveform monitor and vectorscope on the panel, for setting levels and colours",
+      "tags": [
+        "Visual",
+        "Utility"
       ]
     },
     {
@@ -167,6 +176,33 @@
       ]
     },
     {
+      "slug": "Clouds",
+      "name": "Clouds",
+      "description": "Generators: Moving clouds and cell patterns that a picture can bend",
+      "tags": [
+        "Visual",
+        "Noise"
+      ]
+    },
+    {
+      "slug": "Camera",
+      "name": "Camera",
+      "description": "Generators: Live picture from a webcam or capture card, through ffmpeg",
+      "tags": [
+        "Visual",
+        "External"
+      ]
+    },
+    {
+      "slug": "Receive",
+      "name": "Receive",
+      "description": "Generators: Live picture shared by another program through Syphon (Mac) or Spout (Windows)",
+      "tags": [
+        "Visual",
+        "External"
+      ]
+    },
+    {
       "slug": "Fader",
       "name": "Fader",
       "description": "Mixing: Voltage-controlled crossfader / VCA for video",
@@ -269,6 +305,15 @@
       ]
     },
     {
+      "slug": "Blend",
+      "name": "Blend",
+      "description": "Mixing: Fourteen blend modes for two colour pictures: multiply, screen, overlay, difference and more",
+      "tags": [
+        "Visual",
+        "Mixer"
+      ]
+    },
+    {
       "slug": "Scale",
       "name": "Scale",
       "description": "Shaping: Quad CV-to-video range converter",
@@ -351,6 +396,15 @@
       ]
     },
     {
+      "slug": "Screen",
+      "name": "Screen",
+      "description": "Shaping: Halftone dots, line screens and ordered dither",
+      "tags": [
+        "Visual",
+        "Effect"
+      ]
+    },
+    {
       "slug": "ProcAmp",
       "name": "Proc Amp",
       "description": "Colour: RGB processing amplifier: brightness, contrast, saturation, hue",
@@ -385,6 +439,24 @@
         "Visual",
         "Effect",
         "Voltage-controlled amplifier"
+      ]
+    },
+    {
+      "slug": "Fringe",
+      "name": "Fringe",
+      "description": "Colour: Pulls red and blue apart, sideways or outwards from the centre",
+      "tags": [
+        "Visual",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Tube",
+      "name": "Tube",
+      "description": "Colour: The look of a picture tube: curved glass, scan lines, phosphor stripes, smear and dark corners",
+      "tags": [
+        "Visual",
+        "Effect"
       ]
     },
     {
@@ -475,6 +547,33 @@
       "tags": [
         "Visual",
         "Delay"
+      ]
+    },
+    {
+      "slug": "Lens",
+      "name": "Lens",
+      "description": "Spatial: Bulge, pinch, twirl, fisheye and wrap-around lenses for any picture",
+      "tags": [
+        "Visual",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Tiles",
+      "name": "Tiles",
+      "description": "Spatial: Repeats any picture in a grid, with brickwork shift and mirrored tiles",
+      "tags": [
+        "Visual",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Glow",
+      "name": "Glow",
+      "description": "Spatial: Soft light around the bright parts of the picture",
+      "tags": [
+        "Visual",
+        "Effect"
       ]
     },
     {

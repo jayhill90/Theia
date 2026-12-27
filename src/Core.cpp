@@ -77,6 +77,24 @@ static const char* PRELUDE =
 	"  vec3 k = clamp(abs(fract(vec3(c.x) + vec3(0.0, 0.6666667, 0.3333333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);\n"
 	"  return clamp(c.z, 0.0, 4.0) * mix(vec3(1.0), k, clamp(c.y, 0.0, 1.0));\n"
 	"}\n"
+	// distance from the origin to Scanner's path: a line of length sz at angle ang through c, or a 48-sided
+	// circle of that width around c
+	"float pathDist(vec2 c, float sz, float ang, float sh) {\n"
+	"  vec2 d = vec2(cos(ang), sin(ang)), a = c - 0.5 * sz * d, ab = sz * d;\n"
+	"  float dl = length(a + ab * clamp(dot(-a, ab) / max(dot(ab, ab), 0.0000001), 0.0, 1.0));\n"
+	// the nearest side of the circle is the one in whose slice the point lies
+	"  float sl = 6.2831853 / 48.0, r = 0.5 * sz;\n"
+	"  vec2 v = -c;\n"
+	"  float a1 = ang + floor((atan(v.y, v.x + step(abs(v.x) + abs(v.y), 0.0)) - ang) / sl) * sl;\n"
+	"  vec2 p1 = r * vec2(cos(a1), sin(a1)), e = r * vec2(cos(a1 + sl), sin(a1 + sl)) - p1;\n"
+	"  float dc = length(v - p1 - e * clamp(dot(v - p1, e) / max(dot(e, e), 0.0000001), 0.0, 1.0));\n"
+	"  return mix(dl, dc, sh);\n"
+	"}\n"
+	// the result of a walk of n samples along the line or column, see Builder::scanned
+	"vec4 scanOf(sampler2D s, vec2 q, float axis, float n) {\n"
+	"  float u = (clamp(floor(mix(q.x, q.y, axis) * n + 0.5), 0.0, n) + 0.5) / (n + 1.0);\n"
+	"  return texture2D(s, axis > 0.5 ? vec2(q.x, u) : vec2(u, 1.0 - q.y));\n"
+	"}\n"
 	// a part of the patch drawn in advance: the picture with uPad extra pixels on every side
 	"uniform vec2 uPad;\n"
 	"vec3 partOf(sampler2D s, vec2 q) {\n"
@@ -349,6 +367,29 @@ std::string Builder::passFragment(const std::vector<std::string>& exprs) {
 	for (int i = 0; i < 3; i++)
 		s += (i < (int) exprs.size() ? exprs[i] : std::string("0.0")) + ", ";
 	s += "1.0);\n}\n";
+	return s;
+}
+
+std::string Builder::scanned(TheiaModule* m, int slot, const std::function<std::string(Builder&)>& make, const std::function<float()>& axis) {
+	if (host) {
+		std::string x = host->requestScan(*this, m, slot, make, axis);
+		if (!x.empty()) {
+			cost += 1.0;
+			return "scanOf(" + x + ", p, " + uni(axis) + string::f(", %d.0)", scanSteps);
+		}
+	}
+	return make(*this);
+}
+
+std::string Builder::scanFragment(const std::string& expr, const std::string& axis) {
+	std::string s = PRELUDE;
+	s += uniformDecl;
+	s += funcDecl;
+	// texel k along the scan stands for every pixel that has k samples behind it
+	s += string::f("void main() {\n  float n = %d.0;\n", scanSteps);
+	s += "  vec2 p = " + axis + " > 0.5 ? vec2(vUv.x, floor(vUv.y * (n + 1.0)) / n) : vec2(floor(vUv.x * (n + 1.0)) / n, 1.0 - vUv.y);\n";
+	s += scopes.front().code;
+	s += "  gl_FragColor = " + expr + ";\n}\n";
 	return s;
 }
 

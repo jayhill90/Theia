@@ -372,10 +372,79 @@ struct Vector : TheiaModule {
 		initTaps();
 	}
 
+	/** Set by emit(): the line can be drawn as shapes (see below); which jacks are in use. */
+	bool asShapes = false, lineX = false, lineY = false, lineThick = false, lineGain = false;
+	/** Set by frame(): this frame's line was drawn as shapes. */
+	bool shapesNow = false;
+	unsigned lineTex = 0;
+
+	void frame(const FrameInfo& fi) override {
+		shapesNow = false;
+		if (!asShapes || !fi.host)
+			return;
+		const float* rx = lineX ? fi.host->cvRow(this, X_INPUT) : NULL;
+		const float* ry = lineY ? fi.host->cvRow(this, Y_INPUT) : NULL;
+		const float* rg = lineGain ? fi.host->cvRow(this, GAIN_INPUT) : NULL;
+		float off = 0.5f * (1.f - params[RANGE_PARAM].getValue());
+		float xy[97 * 2];
+		float far = 0.f;
+		for (int i = 0; i <= 96; i++) {
+			// what cv() gives at this moment of the frame: between two samples, a mix of both
+			float c = clamp(i / 96.f, 0.f, 1.f) * CV_COLS - 0.5f;
+			int c0 = (int) std::floor(c);
+			float f = c - c0;
+			int a = clamp(c0, 0, CV_COLS - 1), z = clamp(c0 + 1, 0, CV_COLS - 1);
+			xy[2 * i] = (rx ? rx[a] + (rx[z] - rx[a]) * f : 0.f) - off;
+			xy[2 * i + 1] = (ry ? ry[a] + (ry[z] - ry[a]) * f : 0.f) - off;
+			far = std::max(far, std::max(std::fabs(xy[2 * i]), std::fabs(xy[2 * i + 1])));
+		}
+		// A voltage at SIZE is read line by line down the picture. As long as it moves the figure by less
+		// than a pixel or two within one frame, one size for the whole frame looks the same.
+		float lo = params[GAIN_PARAM].getValue(), hi = lo;
+		if (rg) {
+			lo = INFINITY;
+			hi = -INFINITY;
+			for (int c = 0; c < CV_COLS; c++) {
+				lo = std::min(lo, params[GAIN_PARAM].getValue() + 4.f * rg[c]);
+				hi = std::max(hi, params[GAIN_PARAM].getValue() + 4.f * rg[c]);
+			}
+		}
+		lo = 0.5f * std::max(lo, 0.f);
+		hi = 0.5f * std::max(hi, 0.f);
+		if (!((hi - lo) * far <= 1.5f / 720.f))
+			return;
+		float gain = 0.5f * (lo + hi);
+		for (int i = 0; i < 97 * 2; i++)
+			xy[i] *= gain;
+		float tk = lineThick ? 1.f : clamp(params[THICK_PARAM].getValue(), 0.f, 1.f);
+		lineTex = fi.host->polyline(this, xy, 97, 1.8f * (0.002f + 0.03f * tk * tk) + 2.5f / fi.h);
+		shapesNow = lineTex != 0;
+	}
+
 	std::string emit(Builder& b, int o) override {
 		if (!b.isConnected(this, X_INPUT) && !b.isConnected(this, Y_INPUT))
 			return "0.0";
-		// one video frame of both signals, drawn as 96 joined points
+		std::string tk = b.tmp("clamp(" + b.par(this, THICK_PARAM) + " + " + b.in(this, THICK_INPUT) + ", 0.0, 1.0)");
+		std::string th = "(0.002 + 0.03 * " + tk + " * " + tk + ")";
+		// Ordinary voltages at X and Y, which is nearly always the case, are the same for every pixel: then the
+		// renderer draws the 96 pieces of the line as shapes, and a pixel only reads how far away the line is.
+		lineX = b.isConnected(this, X_INPUT);
+		lineY = b.isConnected(this, Y_INPUT);
+		lineThick = b.isConnected(this, THICK_INPUT);
+		lineGain = b.isConnected(this, GAIN_INPUT);
+		asShapes = b.host && b.host->canPolyline() && !b.isVideo(this, X_INPUT) && !b.isVideo(this, Y_INPUT) && !b.isVideo(this, GAIN_INPUT);
+		std::string drawn;
+		if (asShapes) {
+			// asked for so that the voltages are recorded
+			b.in(this, X_INPUT);
+			b.in(this, Y_INPUT);
+			drawn = "texture2D(" + b.sampler(string::f("line%lld", (long long) id), [this]() { return lineTex; }) + ", vec2(p.x, 1.0 - p.y)).r";
+			if (!lineGain) {
+				b.cost += 1.0;
+				return "1.0 - smoothstep(" + th + ", " + th + " * 1.8, " + drawn + ")";
+			}
+		}
+		// Otherwise every pixel measures its distance to all 96 pieces of the line itself.
 		std::string fx = b.isConnected(this, X_INPUT) ? b.func(this, X_INPUT, 97) : "";
 		std::string fy = b.isConnected(this, Y_INPUT) ? b.func(this, Y_INPUT, 97) : "";
 		std::string gain = b.tmp("0.5 * max(" + b.par(this, GAIN_PARAM) + " + 4.0 * " + b.in(this, GAIN_INPUT) + ", 0.0)");
@@ -390,9 +459,12 @@ struct Vector : TheiaModule {
 		s += "      float vh = clamp(dot(va, vb) / max(dot(vb, vb), 0.0000001), 0.0, 1.0);\n";
 		s += "      " + d + " = min(" + d + ", length(va - vb * vh));\n    }\n";
 		s += string::f("    vp%d = vv;\n  }\n", id);
+		if (asShapes) {
+			// both ways are in the shader, and frame() says which one this frame takes
+			std::string now = b.uni([this]() { return shapesNow ? 1.f : 0.f; });
+			s = "  if (" + now + " > 0.5) {\n    " + d + " = " + drawn + ";\n  }\n  else {\n" + s + "  }\n";
+		}
 		b.raw(s);
-		std::string tk = b.tmp("clamp(" + b.par(this, THICK_PARAM) + " + " + b.in(this, THICK_INPUT) + ", 0.0, 1.0)");
-		std::string th = "(0.002 + 0.03 * " + tk + " * " + tk + ")";
 		return "1.0 - smoothstep(" + th + ", " + th + " * 1.8, " + d + ")";
 	}
 };
@@ -536,17 +608,14 @@ struct Scanner : TheiaModule {
 			std::string f = b.func(this, IN_INPUT);
 			return f + "(" + path(b, "p.x") + ")";
 		}
-		// distance from this pixel to the path, drawn as 48 joined segments
-		std::string d = b.tmp("1000.0");
-		int id = b.counter++;
-		b.cost += 12.0;
-		std::string s = string::f("  vec2 sp%d = vec2(0.0);\n  for (int i = 0; i <= 48; i++) {\n", id);
-		s += string::f("    vec2 sq%d = (", id) + path(b, "(float(i) / 48.0)") + " - p) * vec2(" + ASPECT_RATIO + ", 1.0);\n";
-		s += string::f("    if (i > 0) {\n      vec2 sb = sq%d - sp%d;\n", id, id);
-		s += string::f("      float sh = clamp(dot(-sp%d, sb) / max(dot(sb, sb), 0.0000001), 0.0, 1.0);\n", id);
-		s += "      " + d + " = min(" + d + string::f(", length(sp%d + sb * sh));\n    }\n", id);
-		s += string::f("    sp%d = sq%d;\n  }\n", id, id);
-		b.raw(s);
+		// distance from this pixel to the path
+		std::string c = b.shared(this, "c", "vec2", [&]() {
+			return "0.5 + 0.5 * vec2(" + b.par(this, X_PARAM) + " + " + b.in(this, X_INPUT) + ", " + b.par(this, Y_PARAM) + " + " + b.in(this, Y_INPUT) + ")";
+		});
+		std::string ang = b.shared(this, "a", "float", [&]() { return "6.2831853 * (" + b.par(this, ANGLE_PARAM) + " + " + b.in(this, ANGLE_INPUT) + ")"; });
+		std::string sz = b.shared(this, "sz", "float", [&]() { return "max(" + b.par(this, SIZE_PARAM) + " + " + b.in(this, SIZE_INPUT) + ", 0.0)"; });
+		std::string d = b.tmp("pathDist((" + c + " - p) * vec2(" + ASPECT_RATIO + ", 1.0), " + sz + ", " + ang + ", " + b.par(this, SHAPE_PARAM) + ")");
+		b.cost += 1.0;
 		return "1.0 - smoothstep(0.003, 0.007, " + d + ")";
 	}
 

@@ -8,6 +8,7 @@ void init(Plugin* p) {
 	// System
 	p->addModel(modelSync);
 	p->addModel(modelOutput);
+	p->addModel(modelMonitor);
 
 	// Generators
 	p->addModel(modelRamps);
@@ -25,6 +26,9 @@ void init(Plugin* p) {
 	p->addModel(modelVector);
 	p->addModel(modelTitles);
 	p->addModel(modelImage);
+	p->addModel(modelClouds);
+	p->addModel(modelCamera);
+	p->addModel(modelReceive);
 
 	// Mixing and keying
 	p->addModel(modelFader);
@@ -38,6 +42,7 @@ void init(Plugin* p) {
 	p->addModel(modelSwitcher);
 	p->addModel(modelWipe);
 	p->addModel(modelLayers);
+	p->addModel(modelBlend);
 
 	// Shaping
 	p->addModel(modelScale);
@@ -49,12 +54,15 @@ void init(Plugin* p) {
 	p->addModel(modelSlices);
 	p->addModel(modelPoster);
 	p->addModel(modelBits);
+	p->addModel(modelScreen);
 
 	// Colour
 	p->addModel(modelProcAmp);
 	p->addModel(modelPalette);
 	p->addModel(modelComponent);
 	p->addModel(modelPower);
+	p->addModel(modelFringe);
+	p->addModel(modelTube);
 
 	// Spatial and memory
 	p->addModel(modelRotate);
@@ -67,6 +75,9 @@ void init(Plugin* p) {
 	p->addModel(modelFeedback);
 	p->addModel(modelDelay);
 	p->addModel(modelStore);
+	p->addModel(modelLens);
+	p->addModel(modelTiles);
+	p->addModel(modelGlow);
 
 	// Digital logic
 	p->addModel(modelLogic);

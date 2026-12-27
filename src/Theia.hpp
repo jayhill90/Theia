@@ -43,6 +43,8 @@ struct VideoFormat {
 };
 const std::vector<VideoFormat>& formats();
 
+struct PassHost;
+
 struct FrameInfo {
 	int64_t frame = 0;   // counts up from frame to frame, also across a change of format
 	double fps = 60.0;
@@ -55,6 +57,8 @@ struct FrameInfo {
 	float pixelScale = 1.f;
 	/** "Match patterns" is on. */
 	bool match = false;
+	/** The renderer drawing this frame, for modules that hand it something to draw. */
+	PassHost* host = NULL;
 	/** Frames of 60 per second that this one stands for, so that what happens once per frame keeps its speed. 1 when match is off. */
 	double tempo = 1.0;
 };
@@ -205,6 +209,17 @@ struct TheiaModule : engine::Module {
 		return "1.0";
 	}
 	/** Keep smaller copies of the buffer, for modules that show it shrunk or at an angle. */
+	/** Size of the picture memory, given the size of the picture. Leave both alone for the same size. */
+	virtual void bufferSize(int& bw, int& bh) {}
+	/** False: the picture memory does not wrap around at its edges. */
+	virtual bool bufferRepeat() {
+		return true;
+	}
+	/** True for modules that must run although nothing is patched to their outputs: their picture memory is
+	kept up to date whenever there is an Output. */
+	virtual bool isSink() {
+		return false;
+	}
 	virtual bool bufferMipmaps() {
 		return false;
 	}
@@ -274,6 +289,24 @@ struct PassHost {
 	virtual ~PassHost() {}
 	/** Expression for output `outputId` of `source` at pixel `p`, read from such a texture. Empty if that is not possible. */
 	virtual std::string request(Builder& b, TheiaModule* source, int outputId) = 0;
+	/** True if polyline() works here. */
+	virtual bool canPolyline() {
+		return false;
+	}
+	/** Draws n joined points into a texture kept for `m`, as the distance from each pixel to the line (in picture
+	heights, at most 1), and returns the texture. `xy` is in picture heights from the centre, y up. Only pixels
+	within `radius` of the line are worked out, which is what makes this fast. For frame(). 0 on failure. */
+	virtual unsigned polyline(TheiaModule* m, const float* xy, int n, float radius) {
+		return 0;
+	}
+	/** This frame's CV_COLS samples of an ordinary voltage input, as cv() reads them. NULL if no shader reads it. For frame(). */
+	virtual const float* cvRow(TheiaModule* m, int inputId) {
+		return NULL;
+	}
+	/** See Builder::scanned. Empty if that is not possible. */
+	virtual std::string requestScan(Builder& b, TheiaModule* m, int slot, const std::function<std::string(Builder&)>& make, const std::function<float()>& axis) {
+		return "";
+	}
 };
 
 /** Generates the fragment shader. One instance per compile. */
@@ -351,6 +384,15 @@ struct Builder {
 	std::string probeFragment(const std::vector<std::string>& exprs);
 	/** Shader that draws up to three signals as they are, without limiting them to black..white. */
 	std::string passFragment(const std::vector<std::string>& exprs);
+	/** For results of a walk along the line or column (Counter, Shift, Latch, clocked oscillators). Such a result
+	only changes at the walk's samples, so it is worked out once per sample and line in a small texture, and
+	every pixel reads its answer there instead of walking itself. `make` writes the result as a vec4, with the
+	builder it is given; it may depend on `p` along the scan only through the number of samples passed.
+	`axis` returns 0 for lines and 1 for columns. `slot` tells several results of one module apart.
+	Returns the vec4 at this pixel. Without a host that can do this, `make` simply runs here. */
+	std::string scanned(TheiaModule* m, int slot, const std::function<std::string(Builder&)>& make, const std::function<float()>& axis);
+	/** Shader for such a texture. */
+	std::string scanFragment(const std::string& expr, const std::string& axis);
 	/** Shader that redraws a module's own picture buffer. */
 	std::string bufferFragment(const std::string& rgb, const std::string& alpha = "1.0");
 };

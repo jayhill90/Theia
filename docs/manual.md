@@ -1,21 +1,105 @@
 # Theia manual
 
-Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind it, describes every module, and ends with twenty-six patches you can open and take apart.
+Theia is a set of video synthesis modules for VCV Rack 2. This manual explains the ideas behind analog video synthesis and how they work in Rack, shows how other Rack modules can drive Theia, describes every module, and ends with thirty-three patches you can open and take apart.
 
+- [Video synthesis in brief](#video-synthesis-in-brief)
+- [From hardware to Rack](#from-hardware-to-rack)
 - [How Theia works](#how-theia-works)
 - [Your first patch](#your-first-patch)
+- [Working with other Rack modules](#working-with-other-rack-modules)
 - [Modules](#modules)
-  - System: [Sync](#sync), [Output](#output)
-  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Drift](#drift), [Polar](#polar), [Shapes](#shapes), [Color](#color), [Noise](#noise), [Grid](#grid), [Pattern](#pattern), [Trace](#trace), [Vector](#vector), [Titles](#titles), [Source](#source)
-  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Sum](#sum), [Combine](#combine), [Multiply](#multiply), [Matrix](#matrix), [Key](#key), [Keyer](#keyer), [Switcher](#switcher), [Wipe](#wipe), [Layers](#layers)
-  - Shaping: [Scale](#scale), [Curves](#curves), [Folds](#folds), [Rectify](#rectify), [Nonlinear](#nonlinear), [Compare](#compare), [Slices](#slices), [Poster](#poster), [Bits](#bits)
-  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component), [Power](#power)
-  - Spatial and memory: [Rotate](#rotate), [Warp](#warp), [Mirror](#mirror), [Perspective](#perspective), [Soften](#soften), [Edges](#edges), [Bent](#bent), [Feedback](#feedback), [Delay](#delay), [Store](#store)
+  - System: [Sync](#sync), [Output](#output), [Monitor](#monitor)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Drift](#drift), [Polar](#polar), [Shapes](#shapes), [Color](#color), [Noise](#noise), [Grid](#grid), [Pattern](#pattern), [Trace](#trace), [Vector](#vector), [Titles](#titles), [Source](#source), [Clouds](#clouds), [Camera](#camera), [Receive](#receive)
+  - Mixing and keying: [Fader](#fader), [Proc](#proc), [Sum](#sum), [Combine](#combine), [Multiply](#multiply), [Matrix](#matrix), [Key](#key), [Keyer](#keyer), [Switcher](#switcher), [Wipe](#wipe), [Layers](#layers), [Blend](#blend)
+  - Shaping: [Scale](#scale), [Curves](#curves), [Folds](#folds), [Rectify](#rectify), [Nonlinear](#nonlinear), [Compare](#compare), [Slices](#slices), [Poster](#poster), [Bits](#bits), [Screen](#screen)
+  - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component), [Power](#power), [Fringe](#fringe), [Tube](#tube)
+  - Spatial and memory: [Rotate](#rotate), [Warp](#warp), [Mirror](#mirror), [Perspective](#perspective), [Soften](#soften), [Edges](#edges), [Bent](#bent), [Feedback](#feedback), [Delay](#delay), [Store](#store), [Lens](#lens), [Tiles](#tiles), [Glow](#glow)
   - Digital logic: [Logic](#logic), [Counter](#counter), [Shift](#shift), [Latch](#latch)
   - Sound, rhythm and movement: [Spectrum](#spectrum), [Hits](#hits), [Envelopes](#envelopes), [Motion](#motion), [Scanner](#scanner)
 - [Patches](#patches)
-- [Making a patch follow your music](#making-a-patch-follow-your-music)
 - [If something looks wrong](#if-something-looks-wrong)
+
+## Video synthesis in brief
+
+Theia is modelled on analog video synthesizers such as the LZX and Syntonie systems. If you know audio synthesis, most of it carries over. There is one new idea: in video, time is position.
+
+**The raster.** A video picture is drawn as a row of lines, each from left to right, starting at the top of the screen. When the bottom is reached, the next frame starts at the top again. At 720p 60 that is 60 frames a second and about 47,000 lines a second. A video signal is a voltage that says how bright the spot being drawn is at each moment. So when something happens in the signal decides where it shows on the screen.
+
+**Frequency becomes pattern.** A wave that repeats ten times during one line draws ten bars side by side. A wave that repeats ten times during one frame draws ten bars stacked on top of each other. A wave slower than the frame rate changes the whole picture over time. These are the three ranges of Theia's VCO:
+
+| RANGE | Frequency | Compared with | What you see |
+|---|---|---|---|
+| H | 10 kHz to 10 MHz | the line rate (47.28 kHz at 720p 60) | vertical bars, one for each cycle in a line |
+| V | 20 Hz to 20 kHz | the frame rate (60 Hz) | horizontal bars, one for each cycle in a frame |
+| LO | 0.02 to 20 Hz | slower than a frame | the whole picture fading or pulsing |
+
+You see a little fewer bars than there are cycles, because part of every line and of every frame falls outside the visible picture, as it does on a real monitor. Engineers call that part blanking.
+
+**Sync.** Bars stand still only if the wave starts at the same point on every line or in every frame. On hardware, a sync generator sends pulses to every oscillator for this. In Theia the VCO's SYNC switch does it: H restarts the wave on every line, V on every frame, and FREE lets it run. A free wave that is not an exact multiple of the line or frame rate drifts sideways or rolls. The Sync module is the sync generator: it sets the line and frame rate, which Theia calls the format, for the whole patch.
+
+**Ramps are position.** A sawtooth wave at the line rate rises from left to right, so its voltage is the horizontal position. One at the frame rate is the vertical position. The Ramps module makes both. Anything that reshapes a voltage then reshapes space. A comparator on a horizontal ramp gives a vertical edge, and its threshold sets where the edge is. Adding the two ramps gives a diagonal. Shapes, Polar and Rotate do sums like these for you.
+
+**Brightness is voltage.** In Theia black is 0 V and white is 5 V. Gain is contrast, an offset is brightness, and turning a signal upside down gives a negative (Proc). Adding two signals mixes their pictures. Multiplying them uses one as a mask for the other (Multiply, Fader).
+
+**Colour is three signals.** Red, green and blue each have their own signal, and Output combines them, as the encoder does on hardware. The same signal on all three gives grey. Different signals give colour wherever they differ. Colourizing means making three signals out of one (Palette, Matrix, Color). Component converts to brightness and two colour signals, which is the form broadcast video uses.
+
+**Keys.** A key is a signal used as a switch between two pictures: white shows one and black the other. It can come from brightness, from one colour, or from any shape. A soft key fades at its edge. A wipe is a key made from ramps. See Key, Keyer and Wipe.
+
+**Modulation.** A signal patched into an oscillator's frequency or phase bends its bars. A slow voltage changes how many bars there are. A picture signal bends every bar by a different amount at every point.
+
+**Filters are blur.** A low-pass filter cannot follow fast changes along a line, so it softens edges. A high-pass filter keeps only the changes, which leaves outlines. See Soften, Edges and Bent.
+
+**Feedback.** Point a camera at its own monitor and the picture feeds on itself. In Theia the Feedback module hands back the frame before, zoomed, turned or shifted, to mix into the new one.
+
+**Logic and memory.** A comparator turns a signal into on or off. Gates, counters and shift registers running at video rates then draw stripes, checks and steps (Logic, Counter, Shift, Latch, Grid, Bits). A frame buffer stores a whole picture (Store, Delay).
+
+| On a hardware video synth | In Theia |
+|---|---|
+| Sync generator | Sync |
+| Ramp generator | Ramps, Drift, Polar |
+| Video oscillator | VCO, Dual VCO, Quad |
+| Processing amplifier | Proc, Proc Amp |
+| Mixer, fader, multiplier | Sum, Fader, Multiply, Matrix, Blend |
+| Comparator, keyer | Key, Compare, Slices, Keyer, Wipe |
+| Colourizer | Palette, Color, Matrix |
+| Encoder and monitor | Output |
+| Filters | Soften, Edges, Bent |
+| Camera pointed at the monitor | Feedback |
+| Frame buffer | Store, Delay |
+| Video input | Source, Camera, Receive |
+| Waveform monitor, vectorscope | Monitor |
+
+## From hardware to Rack
+
+**A picture is too fast for a Rack cable.** Rack works at audio rates, usually 48,000 values a second. One 720p frame has 921,600 points, and there are 60 frames a second, which is over 55 million values a second. So Theia does not send the picture down the cables as voltages. Each Theia module only describes what it does to the picture. The Output module follows the cables back from its inputs, collects those descriptions, and has the graphics card work out each frame. To you it still behaves like patching signals, but a few things follow from it:
+
+- **Nothing is drawn without an Output.** Only modules whose cables lead to an Output are worked out. Monitor is the exception. Hits, Spectrum, Envelopes and Motion make ordinary voltages and run without one.
+- **The frequencies are those of the hardware.** A VCO that reads 473 kHz is not making anything that fast inside Rack. The number tells you how many bars to expect: ten cycles in a line at 720p 60.
+- **Controls arrive a frame late.** The picture shows the voltages of one frame ago, about a sixtieth of a second.
+- **No sync cables.** Every Theia module is locked to the same format by itself. Without a Sync module the format is 720p 60.
+- **Cable loops do not work.** A loop of video cables is cut and reads as black. Feedback and Store give you the frame before instead.
+- **The picture is drawn as often as Rack draws its window.** A low setting in View > Frame rate makes the video choppy.
+
+**What other modules see on a video cable.** Scopes, cable lights and audio modules need a real voltage. So each patched video output also carries a rough stand-in for its picture: 64 points along the line from the top-left corner to the bottom-right, once per frame, from 0 V for black to 5 V for white.
+
+**What an ordinary voltage becomes in a picture.** Theia records every ordinary voltage that is patched into it and lays one frame of it, a sixtieth of a second at 60 frames a second, down the picture from top to bottom in 512 steps. The value is the same all along each line. That means:
+
+- A steady or slow voltage is the same over the whole picture, and changes it from frame to frame.
+- An audio signal draws horizontal bars, one for each cycle in a frame: one bar at 60 Hz, about seven at 440 Hz. The bars roll unless the frequency is a whole multiple of the frame rate.
+- An ordinary voltage can never draw vertical bars. For that it would have to change within one line, which is far faster than Rack runs. Vertical detail comes from Theia's own oscillators and ramps.
+- Only the first channel of a polyphonic cable is used.
+
+**Voltage levels.**
+
+| Signal | Usual range in Rack | At a picture input | At a CV jack under a knob |
+|---|---|---|---|
+| Theia picture signal | 0 to 5 V | black to white | the whole range of the knob |
+| LFO or audio | -5 to 5 V | the lower half is below black: use Scale set to +/-5 | swings the knob both ways from its setting |
+| Envelope, or a 0 to 10 V source | 0 to 10 V | the upper half is above white: use Scale set to 0-10 | 5 V is already the whole range: turn it down first |
+| Gate, trigger, clock | 0 or 10 V | black or white | clock, trigger and gate inputs fire when the voltage rises past about 1 V |
+| Pitch, 1 V per octave | about -5 to 5 V | | the V/OCT input of VCO and Quad: each volt doubles the number of bars |
+
+Output shows 0 V and anything below it as black, and 5 V and anything above it as white.
 
 ## How Theia works
 
@@ -29,7 +113,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 
 **Output runs everything.** The picture is computed on the graphics card by the Output module. A patch with no Output module does nothing, and its cables stay dark.
 
-**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade, Power's gate and time, Perspective's MOVE) respond to CV only, not to video signals.
+**CV jacks.** Most knobs have a CV jack directly below or beside them. An unlabelled jack under a knob is that knob's CV input. 5 V sweeps roughly the whole range of the knob, added to its setting. A few that are computed once per frame (speeds, rates, Grid's pattern and bit selectors, Store's persistence and scroll, Mirror's mode, Pattern's pattern selector, Switcher's fade, Power's gate and time, Perspective's MOVE, Clouds' SPEED, Blend's MODE) respond to CV only, not to video signals.
 
 **Bypass.** Bypassing a Theia module (right-click > Bypass) takes it out of the picture. Processors pass their input straight through, as if replaced by a cable; generators and anything with no obvious through path go black. Cables coming into a bypassed module stay lit, because the modules feeding it are still running.
 
@@ -44,6 +128,53 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 3. Turn **FREQ**. Flip **RANGE** and **SYNC** to **V** for horizontal bars.
 4. Add **Ramps** and patch **H** to Output's **B** input, then a second VCO to **G**. You now have a colour picture.
 5. Press **WINDOW** on Output to see it full size.
+
+## Working with other Rack modules
+
+Theia's inputs take voltages from any Rack module, and several Theia modules put out ordinary voltages for the rest of your rack.
+
+**Three kinds of input.**
+
+- **Picture inputs** (IN, A, B, R, G, B and the like) take a Theia picture signal or any voltage. A voltage is drawn as described in [From hardware to Rack](#from-hardware-to-rack).
+- **CV jacks**, under or beside a knob, add to the knob's setting. 5 V covers about the whole range of the knob. A slow voltage moves the control for the whole picture. An audio signal changes it line by line, which shows as bands. A Theia picture signal sets it differently at every point of the screen. A few CV jacks are read once per frame and take voltages only; each module's page says which.
+- **Clock, trigger and gate inputs** (CLOCK, GO, GATE, RESET, RESTART) take any Rack clock, trigger or gate.
+
+**What to patch where.**
+
+| You have | Patch it to | What happens |
+|---|---|---|
+| An LFO | Any CV jack: SPIN on Polar, X, Y or SIZE on Shapes, GAIN on Proc, AMT on Lens | Slow, repeating movement |
+| An envelope fired by a gate | SIZE on Shapes, CV on Fader, AMOUNT on Glow or Fringe | A flash or a jump on every note |
+| A sequencer's CV | LEVELS on Poster, THRESH on Key, SEL CV on Switcher, SEGS on Mirror, MODE on Blend | A different look on every step |
+| A clock or a gate | CLOCK on Switcher or Motion, GO on Wipe, GATE on Power or Envelopes, CLOCK on Counter, Shift or Latch, RESTART on Source | Changes in time with the beat |
+| A random or sample-and-hold voltage | SHIFT on Palette, ACROSS on Tiles, X WARP on Warp | Surprises |
+| A pitch voltage | V/OCT on VCO or Quad | Each octave doubles the bars, so a keyboard plays patterns |
+| An audio oscillator | Any picture input, IN on Trace, X and Y on Vector | Horizontal bars, a waveform, or a Lissajous figure |
+| A whole mix | AUDIO on Spectrum or Hits | Five envelopes, one per frequency band, or a trigger for each kick, snare and hat |
+| A MIDI controller | Rack's MIDI-Map module, mapped to any Theia knob or switch | Hands-on control |
+
+**Getting the level right.** If a voltage does too much at a CV jack, put an attenuator or a VCA before it. For a picture input, Scale converts -5 to 5 V and 0 to 10 V signals to the 0 to 5 V that Theia expects.
+
+**Smoothing steps.** A sequencer or a random source jumps from value to value, and the picture jumps with it. A slew limiter between the two turns the jumps into slides.
+
+**Making bars from sound stand still.** An audio oscillator draws steady bars only at a whole multiple of the frame rate. Sync's V/OCT output is the frame rate as a pitch voltage: patch it to the V/OCT input of an audio oscillator that is set to C4, and the oscillator runs at exactly the frame rate. Each octave up doubles the bars. Sync's FRAME output into the oscillator's hard sync input also works, at any pitch.
+
+**Sending Theia to other modules.**
+
+- **Sync** has FRAME (a pulse at the start of every frame), RAMP (0 to 10 V over each frame), FIELD (a gate that flips every frame) and V/OCT. Put FRAME through a clock divider for rhythms that are locked to the picture.
+- **Spectrum, Hits, Envelopes and Motion** put out ordinary voltages, so they can drive any module in Rack, not only Theia: Motion's X into a panner, or an envelope into a VCA.
+- **Scanner** turns a line through the picture into an audio wave, and **Source** plays audio files through its AUD L and AUD R outputs.
+- **Any video output** carries its 64-point scan. Into a scope it shows the signal. Into a mixer it is a drone at the frame rate whose tone follows the picture. Through a slew limiter or a low-pass filter it becomes a slow voltage that follows the picture's brightness.
+
+**Following music.**
+
+
+- **Pump with the kick.** Send your mix to Spectrum's AUDIO input and patch SUB to SIZE on Shapes. Turn GAIN until the shape jumps on each kick, and DECAY to set how fast it falls back.
+- **Colour from the mix.** Patch Spectrum's MID and AIR outputs into Color's hue and brightness inputs.
+- **Draw the sound.** Patch an audio signal into Trace and send LINE to Output. POS at the centre puts 0 V mid-screen.
+- **Bars from pitch.** Patch an audio oscillator straight into Output or a Fader input. Its pitch sets the number of horizontal bars. Tune it with Sync's V/OCT output, or hard-sync it from FRAME, to make the bars stand still.
+- **Sequenced pictures.** Any gate or stepped CV works on any Theia CV input: a sequencer into Poster's LEVELS CV, Key's THRESH CV or Polar's SPIN changes the picture in time with the pattern.
+- **Record it.** Patch the same audio into Output's AUD L and AUD R inputs before pressing RECORD so the file has sound.
 
 ## Modules
 
@@ -68,7 +199,7 @@ Outputs
 Tips
 - All four outputs are normal CV for audio modules, not video. Use FRAME to hard-sync an audio oscillator, or V/OCT to tune one to the frame rate; its waveform then stands still when patched into a Theia input.
 - Higher formats cost more GPU time, roughly in line with the number of pixels: 1080p is 2.25 times 720p, 1440p is 4 times and 4K is 9 times. If Rack's frame rate drops, use a lower format. A good way to work is to patch at 720p with matching patterns on, then switch up to record.
-- 1440p and 4K are meant for fast graphics cards. Vector, Counter, Shift, Latch and long chains of Warp, Mirror, Soften and Edges are the most expensive.
+- 1440p and 4K are meant for fast graphics cards. Long chains of Warp, Mirror, Soften and Edges are the most expensive.
 
 <br clear="right">
 
@@ -101,8 +232,28 @@ Outputs
 
 Tips
 - A patch can have several Output modules, each with its own window, recording and SHARE feed. Patch one Output's THRU jacks through more modules into the next (see Two outputs).
-- Recording needs ffmpeg installed on the computer. Files go to Movies/Theia (or Videos/Theia).
+- Recording needs ffmpeg installed on the computer. Files go to Movies/Theia (or Videos/Theia). They are stored and labelled as HD video (BT.709), so players show the colours as Rack does.
 - The picture is rendered at Rack's screen frame rate, so a low setting in View > Frame rate makes video and recordings choppy.
+
+<br clear="right">
+
+#### Monitor
+
+<img src="modules/Monitor.png" alt="Monitor panel" height="380" align="right">
+
+Measures a picture and shows the result on its panel, the way a video engineer's waveform monitor and vectorscope do. Use it to see whether a signal reaches white, sits too dark, or which colours it holds.
+
+Controls
+- **SHOW**: LIGHT draws brightness for each column of the picture, with black at the bottom line, half at the middle line and white at the top. RGB does the same for red, green and blue on top of each other. SIDE BY SIDE puts the three next to each other. WHEEL is a vectorscope: grey sits in the middle and each colour moves out towards its own direction, further the stronger it is.
+
+Inputs
+- **R, G, B IN**: the picture to measure. With only R patched it is read as black and white.
+
+Tips
+- It has no outputs. Patch a second cable from the output you want to check; an output can feed any number of cables.
+- It works from a small copy of the picture, 160 points across, so it costs almost nothing. Fine patterns show as a band, not as single lines.
+- Signals above white or below black are shown at the top and bottom lines.
+- It needs an Output module in the patch, like everything else.
 
 <br clear="right">
 
@@ -179,7 +330,7 @@ Tips
 - Use one half for a pattern and the other in SECONDS or FRAMES to move it.
 - FRAMES gives loops that repeat exactly, which is useful for recordings that must loop cleanly.
 - Patch another oscillator's pulse into CLOCK in H LOCK to chop the bars into repeating groups (see Clocked bars).
-- A video clock is followed in 96 steps along the line or column, as in Counter, so restarts land on that grid, one frame late, and cost some GPU time. A clock from an ordinary Rack module costs nothing extra; in the LOCK ranges it has no visible effect, because the wave already restarts every line or frame.
+- A video clock is followed in 96 steps along the line or column, as in Counter, so restarts land on that grid, one frame late. A clock from an ordinary Rack module costs nothing extra; in the LOCK ranges it has no visible effect, because the wave already restarts every line or frame.
 
 <br clear="right">
 
@@ -400,6 +551,7 @@ Outputs
 Tips
 - Two audio oscillators a fifth apart, synced to Sync's FRAME output, draw a steady knot.
 - It shows one video frame of the signals in 96 points, so very high notes turn into scribble.
+- With ordinary voltages at X and Y it costs very little GPU time. A video signal at X, Y or SIZE makes every pixel measure the whole line itself, which is much slower.
 
 <br clear="right">
 
@@ -457,6 +609,77 @@ Tips
 - Playback only runs forwards. Very high video rates depend on how fast the computer can decode the file.
 - A video restart takes a moment, because the file is reopened: expect the first frame a fraction of a second after the trigger, not on the exact beat.
 - Patch END back into RESTART through a delay or a sequencer to replay the clip on your own schedule.
+
+<br clear="right">
+
+#### Clouds
+
+<img src="modules/Clouds.png" alt="Clouds panel" height="380" align="right">
+
+Moving organic patterns: soft clouds, and a field of cells with their walls. None of the other generators can make these.
+
+Controls
+- **SIZE**: from a few large shapes to many small ones.
+- **DETAIL**: how much fine structure the clouds have.
+- **SPEED**: how fast the pattern changes. At the middle it stands still; left of the middle it runs backwards.
+
+Inputs
+- **CV** under SIZE and SPEED.
+- **X, Y**: a voltage slides the pattern sideways or up and down. A picture signal bends it, a different amount at every point.
+
+Outputs
+- **CLOUD**: the clouds.
+- **CELLS**: the cells, bright in the middle of each.
+- **WALLS**: thin bright lines between the cells.
+
+Tips
+- CLOUD into Palette gives smoke, fire or marble, depending on the colours.
+- Patch one Clouds into the X and Y of another for swirling, liquid shapes.
+- CLOUD into Warp's X WARP and Y WARP makes any picture wobble like a reflection in water.
+- CLOUD costs about as much GPU time as two or three ordinary modules. CELLS and WALLS cost a little less.
+
+<br clear="right">
+
+#### Camera
+
+<img src="modules/Camera.png" alt="Camera panel" height="380" align="right">
+
+A live picture from a webcam or a capture card. It uses ffmpeg, like recording and the Image module's video playback.
+
+Controls
+- **FIT / FILL**: FILL covers the whole picture and cuts off what does not fit. FIT shows all of the camera's picture, with black bars.
+- **MIRROR**: swaps left and right, as in a mirror.
+- **Right-click menu > Camera**: the cameras ffmpeg can find. **Start the camera again** helps after one was unplugged. **Upside down** turns the picture over.
+
+Outputs
+- **R, G, B**; **B+W**: brightness.
+
+Tips
+- The readout shows the camera's name, or what went wrong.
+- On a Mac, the system decides whether Rack may use the camera. If the readout says there is no picture, Rack has probably not been given permission, and the Receive module with a Syphon camera app is the way round it.
+- The picture is at most 1280x720 and arrives a few frames late, as with any webcam.
+- Capture cards for cameras and video mixers show up in the list as cameras.
+
+<br clear="right">
+
+#### Receive
+
+<img src="modules/Receive.png" alt="Receive panel" height="380" align="right">
+
+A live picture from another program on the same computer, through Syphon on a Mac or Spout on Windows. It is the other half of Output's SHARE button. The picture stays on the graphics card, so it costs almost nothing.
+
+Controls
+- **FIT / FILL**: FILL covers the whole picture and cuts off what does not fit. FIT shows all of it, with black bars.
+- **MIRROR**: swaps left and right.
+- **Right-click menu > Sender**: which program to take the picture from. *First one found* takes whatever is being shared. **Upside down** turns the picture over, for a sender that has it the other way up.
+
+Outputs
+- **R, G, B**; **B+W**: brightness.
+
+Tips
+- The readout shows the sender, or *Waiting for a sender* until one appears. If the sender stops and starts again, the picture comes back by itself.
+- Many VJ programs, media players and camera apps can send through Syphon or Spout, which makes this the way to bring in a camera, a browser window or another synth.
+- Not available on Linux.
 
 <br clear="right">
 
@@ -703,6 +926,31 @@ Tips
 
 <br clear="right">
 
+#### Blend
+
+<img src="modules/Blend.png" alt="Blend panel" height="380" align="right">
+
+Puts one colour picture on top of another in fourteen ways, like the blend modes of a paint program. The readout shows the mode.
+
+Controls
+- **MODE**: Normal, Add, Subtract, Multiply, Screen, Overlay, Hard light, Soft light, Lighten, Darken, Difference, Exclusion, Dodge, Burn.
+- **MIX**: how much of the blend you get. All the way left is picture A alone.
+
+Inputs
+- **A R, A G, A B**: the picture underneath.
+- **B R, B G, B B**: the picture on top.
+- **CV** under MODE and MIX. 5 V on MODE runs through all fourteen.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Multiply darkens and Screen lightens: they are the two to try first. Difference turns two similar pictures into bright outlines.
+- Normal with a signal in the MIX jack is a keyer: white in the signal shows B, black shows A.
+- Both pictures are limited to the range from black to white before they are blended.
+
+<br clear="right">
+
 ### Shaping
 
 #### Scale
@@ -876,6 +1124,32 @@ Tips
 
 <br clear="right">
 
+#### Screen
+
+<img src="modules/Screen.png" alt="Screen panel" height="380" align="right">
+
+Turns smooth brightness into print and pixel textures: dots that grow, lines that swell, or a dither pattern in a few levels.
+
+Controls
+- **SIZE**: size of the dots, lines or dither pixels.
+- **ANGLE**: turns the grid of dots or lines.
+- **DOTS / LINES / DITHER**: the kind of screen.
+- **LEVELS**: for DITHER, how many brightness levels are left, from 2 to 8.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under SIZE and ANGLE.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Each colour gets its own dots, so a colour picture comes out like a comic-book print.
+- DITHER with 2 levels and a small SIZE gives the look of early computer graphics. It is not affected by ANGLE.
+- Put it after Soften or Glow: screens show soft gradients best.
+
+<br clear="right">
+
 ### Colour
 
 #### Proc Amp
@@ -970,6 +1244,58 @@ Tips
 - Put Power before Delay and the switching itself is delayed. With a vertical ramp in Delay's TIME IN, the picture drains away down the screen.
 - The jacks under R, G, B and MONO also take video. A shape into MONO makes only that part of the picture monochrome.
 - Old TV reads the picture at other positions, as Warp does, so it costs more GPU time than the other styles.
+
+<br clear="right">
+
+#### Fringe
+
+<img src="modules/Fringe.png" alt="Fringe panel" height="380" align="right">
+
+Pulls the colours of a picture apart: red moves one way, blue the other and green stays put. Edges get coloured fringes, as through a cheap lens or on a worn tape.
+
+Controls
+- **AMOUNT**: how far apart.
+- **ANGLE**: the direction.
+- **STRAIGHT / FROM CENTRE**: the same shift everywhere, or none in the middle and more towards the edges. FROM CENTRE with the ANGLE turned gives a twist.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under AMOUNT and ANGLE.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- A trigger from Hits, through Envelopes, into AMOUNT makes the colours jump apart on every drum hit.
+- A picture signal into AMOUNT tears the colours apart in some places only.
+- It needs colour or at least a black and white picture with edges: on a flat colour nothing happens.
+
+<br clear="right">
+
+#### Tube
+
+<img src="modules/Tube.png" alt="Tube panel" height="380" align="right">
+
+Makes the picture look as if it were on an old picture tube: curved glass, scan lines, stripes of coloured phosphor, colours that smear sideways and dark corners.
+
+Controls
+- **CURVE**: how much the glass bulges. The corners of the picture go black.
+- **LINES**: how dark the gaps between scan lines are. **LINE COUNT**: how many scan lines, from 90 to 540.
+- **MASK**: the red, green and blue stripes of the screen.
+- **SMEAR**: red and blue drift apart and bleed into their neighbours.
+- **CORNERS**: darkens the picture towards the corners.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under CURVE, LINES, MASK and SMEAR.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Put it last, just before Output.
+- LINES and MASK darken the picture, and Tube makes up for part of that. Follow it with ProcAmp if you want it brighter.
+- At 720p a LINE COUNT near 240 shows clear lines. Much higher counts turn into a pattern of their own.
 
 <br clear="right">
 
@@ -1208,6 +1534,83 @@ Tips
 
 <br clear="right">
 
+#### Lens
+
+<img src="modules/Lens.png" alt="Lens panel" height="380" align="right">
+
+Bends a picture the way a lens or a funhouse mirror does. Unlike Warp it needs no other signal.
+
+Controls
+- **LENS**: BULGE swells the picture inside a circle; to the left of the middle AMT pinches it instead. TWIRL winds it up like stirred paint. FISHEYE bends the whole picture outwards or inwards. WRAP bends the picture round the centre into a ring; with AMT left of the middle it does the opposite and unrolls a ring into a strip.
+- **AMT**: how strong, and to the left of the middle the opposite effect.
+- **SIZE**: how large the lens is.
+- **X, Y**: where its centre is.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under AMT, SIZE, X and Y.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- Move a BULGE around with Motion's X and Y outputs for a magnifying glass that travels over the picture.
+- An audio envelope into AMT makes the picture pump with the music.
+- WRAP after Drift's scrolling bars makes rings that grow out of the centre.
+- Past its edges the picture is mirrored, so the lens never shows black.
+
+<br clear="right">
+
+#### Tiles
+
+<img src="modules/Tiles.png" alt="Tiles panel" height="380" align="right">
+
+Repeats a picture in a grid of smaller copies.
+
+Controls
+- **ACROSS, DOWN**: how many copies, from 1 to 16 each way.
+- **SHIFT**: moves each row sideways against the one above. Half way gives brickwork.
+- **MIRROR**: every other copy is flipped, so the copies join without seams.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under ACROSS, DOWN and SHIFT.
+
+Outputs
+- **R, G, B**.
+
+Tips
+- A slow LFO into SHIFT makes the rows slide against each other.
+- Tiles after Mirror's kaleidoscope gives wallpaper.
+- A picture signal into ACROSS or DOWN gives a different number of copies in different parts of the screen.
+
+<br clear="right">
+
+#### Glow
+
+<img src="modules/Glow.png" alt="Glow panel" height="380" align="right">
+
+Adds soft light around the bright parts of the picture, like lights seen through mist.
+
+Controls
+- **AMOUNT**: how strong the glow is.
+- **SPREAD**: how far it reaches.
+- **ABOVE**: only parts brighter than this glow. Turn it down and everything glows; turn it up and only the highlights do.
+
+Inputs
+- **R IN, G IN, B IN**.
+- **CV** under each knob.
+
+Outputs
+- **R, G, B**: the picture with the glow added.
+
+Tips
+- It makes thin bright lines, such as Vector's figures and Edges' outlines, look like neon.
+- The glow is taken from the frame before, so on fast movement it trails a little behind.
+- The glow adds light, so bright pictures can reach white. Turn AMOUNT down or follow it with Proc.
+
+<br clear="right">
+
 ### Digital logic
 
 #### Logic
@@ -1263,7 +1666,7 @@ Outputs
 
 Tips
 - With a slow Rack clock and a picture as data, each stage holds a whole picture: a moving shape leaves four copies of itself behind.
-- Clock bars should change along the SCAN direction. If they run the other way, Shift steps from bar to bar instead, which uses more GPU time.
+- Clock bars should change along the SCAN direction. If they run the other way, Shift steps from bar to bar instead.
 
 <br clear="right">
 
@@ -1283,7 +1686,7 @@ Outputs
 - **Q** x3, **NOT** x3.
 
 Tips
-- Counter, Shift and Latch work on a grid of 96 steps (more with Logic detail in Output's menu) and use more GPU time than most modules. They see their inputs as they were one frame ago.
+- Counter, Shift and Latch work on a grid of 96 steps (more with Logic detail in Output's menu) and use a little more GPU time than most modules. They see their inputs as they were one frame ago.
 
 <br clear="right">
 
@@ -1974,16 +2377,108 @@ Things to try
 - Turn TIME on Wipe for slower or faster changes.
 - Turn BORDER down and SOFT up for dissolving edges.
 
-## Making a patch follow your music
+### Neon knot
 
-These use ordinary Rack modules alongside Theia, so there is no patch file for them.
+![Neon knot output](patches/27-neon-knot-out.jpg)
 
-- **Pump with the kick.** Send your mix to Spectrum's AUDIO input and patch SUB to SIZE on Shapes. Turn GAIN until the shape jumps on each kick, and DECAY to set how fast it falls back.
-- **Colour from the mix.** Patch Spectrum's MID and AIR outputs into Color's hue and brightness inputs.
-- **Draw the sound.** Patch an audio signal into Trace and send LINE to Output. POS at the centre puts 0 V mid-screen.
-- **Bars from pitch.** Patch an audio oscillator straight into Output or a Fader input. Its pitch sets the number of horizontal bars. Tune it with Sync's V/OCT output, or hard-sync it from FRAME, to make the bars stand still.
-- **Sequenced pictures.** Any gate or stepped CV works on any Theia CV input: a sequencer into Poster's LEVELS CV, Key's THRESH CV or Polar's SPIN changes the picture in time with the pattern.
-- **Record it.** Patch the same audio into Output's AUD L and AUD R inputs before pressing RECORD so the file has sound.
+![Neon knot patch](patches/27-neon-knot-rack.png)
+
+Patch file: [`27-neon-knot.vcv`](patches/27-neon-knot.vcv)
+
+Two VCOs in their V range, three and two cycles per frame, go to Vector's X and Y and draw a knot. Glow spreads light around the line. Its output feeds red and blue, and the bare line feeds green, so the line itself comes out white and the glow around it pink.
+
+Things to try
+- Turn FREQ on either VCO to tie a different knot. Whole-number ratios stand still.
+- Turn SPREAD and AMOUNT on Glow for a tighter or wider halo.
+- Swap the two VCOs for audio oscillators: Vector then costs far less GPU time.
+
+### Liquid marble
+
+![Liquid marble output](patches/28-liquid-marble-out.jpg)
+
+![Liquid marble patch](patches/28-liquid-marble-rack.png)
+
+Patch file: [`28-liquid-marble.vcv`](patches/28-liquid-marble.vcv)
+
+The first Clouds bends the second: its CLOUD output goes to the second one's X and its CELLS output to Y. Palette turns the result into colour. The picture flows slowly by itself.
+
+Things to try
+- Turn SIZE on the first Clouds: small values give long streaks, large ones tight curls.
+- Turn SPEED on both to zero to freeze it, or left of the middle to run it backwards.
+- Turn Palette's SHIFT to slide the colours through the pattern.
+
+### Comic print
+
+![Comic print output](patches/29-comic-print-out.jpg)
+
+![Comic print patch](patches/29-comic-print-rack.png)
+
+Patch file: [`29-comic-print.vcv`](patches/29-comic-print.vcv)
+
+Polar's rings, coloured by Palette, go into Screen, which turns each colour into dots that grow with brightness. Blend multiplies the dots with the smooth picture, so the dots keep the colours of the original.
+
+Things to try
+- Turn SIZE and ANGLE on Screen.
+- Switch Screen to LINES or DITHER.
+- Step through Blend's modes: Screen lightens where Multiply darkens, and Difference gives a negative.
+
+### Magnifying glass
+
+![Magnifying glass output](patches/30-magnifying-glass-out.jpg)
+
+![Magnifying glass patch](patches/30-magnifying-glass-rack.png)
+
+Patch file: [`30-magnifying-glass.vcv`](patches/30-magnifying-glass.vcv)
+
+Motion carries a Lens bulge over a checkerboard in a figure eight: its X 1 and Y 1 outputs go to the lens's X and Y jacks.
+
+Things to try
+- Turn AMT on Lens to the left of the middle for a pinch.
+- Turn LENS to TWIRL.
+- Choose another path on Motion, or patch a clock into it.
+
+### Old television
+
+![Old television output](patches/31-old-television-out.jpg)
+
+![Old television patch](patches/31-old-television-rack.png)
+
+Patch file: [`31-old-television.vcv`](patches/31-old-television.vcv)
+
+Colour bars go through Fringe, which pulls red and blue apart, and then Tube, which adds the curved glass, scan lines and phosphor stripes. Monitor takes a second cable from the bars and shows their red, green and blue levels side by side.
+
+Things to try
+- Turn CURVE, LINES and MASK on Tube one at a time to see what each adds.
+- Move Monitor's cable to Tube's output and compare: the scan lines show as a thick band.
+- Switch Monitor to WHEEL: the six colours of the bars sit at six points round the middle.
+
+### Wallpaper
+
+![Wallpaper output](patches/32-wallpaper-out.jpg)
+
+![Wallpaper patch](patches/32-wallpaper-rack.png)
+
+Patch file: [`32-wallpaper.vcv`](patches/32-wallpaper.vcv)
+
+The walls between Clouds' cells are coloured by Palette, folded into a kaleidoscope by Mirror and repeated four across and three down by Tiles. With MIRROR on, the copies join without seams. The pattern keeps changing, slowly.
+
+Things to try
+- Turn SHIFT on Tiles for brickwork.
+- Turn SEGS and SPIN on Mirror.
+- Patch CLOUD or CELLS into Palette in place of WALLS.
+
+### Live input
+
+![Live input patch](patches/33-live-input-rack.png)
+
+Patch file: [`33-live-input.vcv`](patches/33-live-input.vcv)
+
+Receive takes a picture from another program, Screen draws it as lines that swell with brightness, and Tube puts it on an old screen. There is no picture of the result here, because it depends on what you send. Until a sender appears the screen stays black.
+
+Things to try
+- Start a program that sends through Syphon (Mac) or Spout (Windows), then pick it under Sender in Receive's right-click menu.
+- Replace Receive with Camera for a webcam.
+- Put Keyer after Receive to lay the live picture over a pattern.
 
 ## If something looks wrong
 

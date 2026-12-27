@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.3.10
+
+Saved patches from earlier versions open and look the same, apart from the small differences noted below.
+
+- Eleven new modules:
+  - Camera: a live picture from a webcam or capture card.
+  - Receive: a live picture from another program, through Syphon on a Mac or Spout on Windows.
+  - Clouds: moving clouds and cell patterns.
+  - Lens: bulge, pinch, twirl, fisheye and wrap-around.
+  - Tiles: repeats a picture in a grid.
+  - Glow: soft light around the bright parts.
+  - Blend: fourteen blend modes for two colour pictures.
+  - Screen: halftone dots, line screens and dither.
+  - Fringe: pulls the colours apart.
+  - Tube: the look of an old picture tube.
+  - Monitor: a waveform monitor and vectorscope on the panel.
+- Seven new example patches for them, 27 to 33, in `docs/patches` and the manual.
+- Manual: new sections on how analog video works, how it carries over to Rack, and how to drive Theia from other Rack modules.
+- Counter, Shift, Latch and video clocks into Dual VCO use far less GPU time. Their results are now worked out once per step of the scan and line, not once per pixel, so the saving grows with the size of the format.
+- Vector uses far less GPU time when X and Y are ordinary voltages. The line is drawn as shapes, so only the pixels near it cost anything. A voltage at SIZE is now read once per frame unless it changes quickly. After Warp, Mirror or another effect that moves the picture, the edges of the line can differ very slightly from before.
+- Scanner: the PATH output works out its line or circle directly and costs about a tenth of what it did.
+- Recording no longer makes Rack wait for the graphics card. Frames are fetched two frames after they were drawn, and the graphics card hands them over in the form the encoder wants. For H.264 that is half the data of before and ffmpeg no longer has to convert it, which helps most at 1440p and 4K.
+- Recordings are stored and labelled as HD video (BT.709). They used to be unlabelled, so players had to guess and could show reds and greens slightly off.
+- Fixed a crash when Sync and a module with picture memory (Store, Delay, Counter, Shift, Latch, Perspective) were deleted together, or the format changed in the same moment such a module was deleted.
+
 ## 2.3.9
 
 - Shift: stages 2, 3 and 4 now work with every kind of clock. They used to need several clock pulses within one line of the picture.

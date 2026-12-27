@@ -127,7 +127,7 @@ bool Recorder::hasRoom() {
 	return q.size() + 1 < maxQueue;
 }
 
-bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int codec_, int w, int h, double fps, float sampleRate_, AudioRing* ring_, std::atomic<bool>* audioOn_) {
+bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int codec_, int w, int h, double fps, float sampleRate_, AudioRing* ring_, std::atomic<bool>* audioOn_, bool yuv) {
 	if (state.load() != IDLE) {
 		setMessage("still finishing the last recording");
 		return false;
@@ -157,6 +157,9 @@ bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int 
 	tmpVideo = base + ".video" + ext;
 	tmpAudio = base + ".audio.f32";
 
+	// The picture is on a computer screen, so it is stored the way HD video is (BT.709) and labelled as such:
+	// players then show the colours as Rack does.
+	const std::string tags = " -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv";
 	std::string enc = (codec == PRORES)
 		? "-c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le"
 		: "-c:v libx264 -preset veryfast -crf 15 -pix_fmt yuv420p";
@@ -168,9 +171,15 @@ bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int 
 		else
 			enc = gpu;
 	}
+	frameBytes = yuv ? (size_t) w * h * 3 / 2 : (size_t) w * h * 4;
 	// at most about 256 MB of waiting frames
-	maxQueue = clamp((int) (((size_t) 256 << 20) / ((size_t) w * h * 3)), 6, 24);
-	std::string cmd = quote(ffmpeg) + string::f(" -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d/1000 -i - -vf vflip ", w, h, (int) std::round(fps * 1000.0)) + enc + " " + quote(tmpVideo);
+	maxQueue = clamp((int) (((size_t) 256 << 20) / frameBytes), 6, 24);
+	std::string in = string::f(" -y -loglevel error -f rawvideo -pix_fmt %s -s %dx%d -r %d/1000", yuv ? "yuv420p" : "bgra", w, h, (int) std::round(fps * 1000.0));
+	if (yuv)
+		in += tags;
+	else
+		enc = "-vf scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv " + enc;
+	std::string cmd = quote(ffmpeg) + in + " -i - " + enc + tags + " " + quote(tmpVideo);
 
 #if !defined ARCH_WIN
 	// A dying ffmpeg must not take Rack down with SIGPIPE.
@@ -188,6 +197,7 @@ bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int 
 	stopping = false;
 	failed = false;
 	q.clear();
+	spare.clear();
 	ring->clear();
 	state = RECORDING;
 	audioOn->store(true);
@@ -196,8 +206,27 @@ bool Recorder::start(const std::string& ffmpegPath, const std::string& dir, int 
 	return true;
 }
 
-void Recorder::pushFrame(const uint8_t* rgb, size_t bytes, int repeat) {
-	if (state.load() != RECORDING)
+std::vector<uint8_t> Recorder::takeBuffer() {
+	std::vector<uint8_t> b;
+	{
+		std::lock_guard<std::mutex> lock(mx);
+		if (!spare.empty()) {
+			b = std::move(spare.back());
+			spare.pop_back();
+		}
+	}
+	b.resize(frameBytes);
+	return b;
+}
+
+void Recorder::giveBack(std::vector<uint8_t>&& frame) {
+	std::lock_guard<std::mutex> lock(mx);
+	if (spare.size() < maxQueue + 2)
+		spare.push_back(std::move(frame));
+}
+
+void Recorder::pushFrame(std::vector<uint8_t>&& frame, int repeat) {
+	if (state.load() != RECORDING || frame.size() != frameBytes)
 		return;
 	{
 		std::lock_guard<std::mutex> lock(mx);
@@ -205,11 +234,12 @@ void Recorder::pushFrame(const uint8_t* rgb, size_t bytes, int repeat) {
 			// Encoder can't keep up: fold this frame into the previous one to hold A/V sync.
 			q.back().repeat += repeat;
 			dropped += repeat;
+			spare.push_back(std::move(frame));
 		}
 		else {
 			q.push_back(Item());
 			q.back().repeat = repeat;
-			q.back().data.assign(rgb, rgb + bytes);
+			q.back().data = std::move(frame);
 		}
 	}
 	cv.notify_one();
@@ -263,6 +293,12 @@ void Recorder::run() {
 				}
 				framesWritten++;
 			}
+		}
+		if (have) {
+			// its memory goes back for a later frame
+			std::lock_guard<std::mutex> lock(mx);
+			if (spare.size() < maxQueue + 2)
+				spare.push_back(std::move(item.data));
 		}
 		if (done)
 			break;

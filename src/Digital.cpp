@@ -198,12 +198,15 @@ struct Counter : TheiaModule {
 		std::string v = b.shared(this, "v", "float", [&]() {
 			if (!videoClock)
 				return tapNumber(b, this, CLK_INPUT);
-			std::string mem = scanMemory(b, this);
-			std::string n = b.tmp("0.0");
-			std::string body = "    " + n + " += e;\n";
-			if (b.isConnected(this, RESET_INPUT))
-				body += "    " + n + " *= 1.0 - step(0.5, m.g);\n";
-			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), body);
+			std::string n = b.tmp(b.scanned(this, 0, [this](Builder& sb) {
+				std::string mem = scanMemory(sb, this);
+				std::string n = sb.tmp("0.0");
+				std::string body = "    " + n + " += e;\n";
+				if (sb.isConnected(this, RESET_INPUT))
+					body += "    " + n + " *= 1.0 - step(0.5, m.g);\n";
+				scanLoop(sb, mem, "m.r", sb.par(this, AXIS_PARAM), body);
+				return "vec4(" + n + ", 0.0, 0.0, 1.0)";
+			}, [this]() { return params[AXIS_PARAM].getValue(); }), "vec4") + ".x";
 			return "mix(mod(" + n + ", 16.0), mod(16.0 - mod(" + n + ", 16.0), 16.0), " + b.par(this, DIR_PARAM) + ")";
 		});
 		switch (o) {
@@ -371,13 +374,17 @@ struct Shift : TheiaModule {
 				std::string n = b.tmp(tapNumber(b, this, CLK_INPUT));
 				return "vec4(step(7.5, " + n + "), step(3.5, mod(" + n + ", 8.0)), step(1.5, mod(" + n + ", 4.0)), mod(" + n + ", 2.0))";
 			}
-			std::string mem = scanMemory(b, this);
+			std::function<float()> axis = [this]() { return params[AXIS_PARAM].getValue(); };
 			if (mode == SCAN && carryOn)
-				return scanOn(b, mem);
-			std::string st = b.tmp("vec4(0.0)", "vec4");
-			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec4(step(0.5, m.g), " + st + ".xyz), e);\n");
+				return b.scanned(this, 0, [this](Builder& sb) { return scanOn(sb, scanMemory(sb, this)); }, axis);
+			std::string st = b.tmp(b.scanned(this, 0, [this](Builder& sb) {
+				std::string mem = scanMemory(sb, this);
+				std::string st = sb.tmp("vec4(0.0)", "vec4");
+				scanLoop(sb, mem, "m.r", sb.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", vec4(step(0.5, m.g), " + st + ".xyz), e);\n");
+				return st;
+			}, axis), "vec4");
 			if (mode == PICTURES)
-				return "(" + fast(b) + " > 0.5 ? " + st + " : step(vec4(0.5), " + mem + "(p)))";
+				return "(" + fast(b) + " > 0.5 ? " + st + " : step(vec4(0.5), " + scanMemory(b, this) + "(p)))";
 			return st;
 		});
 		static const char* ch[4] = {".x", ".y", ".z", ".w"};
@@ -512,14 +519,17 @@ struct Latch : TheiaModule {
 				if (!videoData)
 					return timed;
 			}
-			std::string mem = scanMemory(b, this);
-			std::string st = b.tmp("vec3(0.0)", "vec3");
-			scanLoop(b, mem, "m.r", b.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", step(vec3(0.5), m.gba), e);\n");
+			std::string st = b.tmp(b.scanned(this, 0, [this](Builder& sb) {
+				std::string mem = scanMemory(sb, this);
+				std::string st = sb.tmp("vec3(0.0)", "vec3");
+				scanLoop(sb, mem, "m.r", sb.par(this, AXIS_PARAM), "    " + st + " = mix(" + st + ", step(vec3(0.5), m.gba), e);\n");
+				return "vec4(" + st + ", 1.0)";
+			}, [this]() { return params[AXIS_PARAM].getValue(); }) + ".xyz", "vec3");
 			if (!videoClock) {
 				std::string isPic = "vec3(";
 				for (int i = 0; i < 3; i++)
 					isPic += std::string(i ? ", " : "") + (b.isVideo(this, D_INPUT + i) ? "1.0" : "0.0");
-				return "mix(" + timed + ", (" + fast(b) + " > 0.5 ? " + st + " : step(vec3(0.5), " + mem + "(p).gba)), " + isPic + "))";
+				return "mix(" + timed + ", (" + fast(b) + " > 0.5 ? " + st + " : step(vec3(0.5), " + scanMemory(b, this) + "(p).gba)), " + isPic + "))";
 			}
 			return st;
 		});

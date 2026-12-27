@@ -52,6 +52,22 @@ struct VideoReader {
 #if defined ARCH_WIN
 		cmd = "\"" + cmd + "\"";
 #endif
+		live = false;
+		running = true;
+		th = std::thread([this, cmd]() { run(cmd); });
+	}
+
+	/** Reads PPM frames from any ffmpeg command. `nowOnly` is for cameras: frames nobody took in time are dropped,
+	so the newest one is always at hand and ffmpeg is never held up. `cmd` is the whole command line. */
+	void launch(std::string cmd, bool nowOnly) {
+		stop();
+		failed = false;
+		ended = false;
+		stopping = false;
+		live = nowOnly;
+#if defined ARCH_WIN
+		cmd = "\"" + cmd + "\"";
+#endif
 		running = true;
 		th = std::thread([this, cmd]() { run(cmd); });
 	}
@@ -92,6 +108,7 @@ private:
 	std::condition_variable cv;
 	std::deque<Frame> q;
 	bool stopping = false;
+	bool live = false;
 
 	/** Next whitespace-delimited integer of a PPM header, skipping comments. */
 	static bool readInt(FILE* f, int& out) {
@@ -134,7 +151,7 @@ private:
 		for (;;) {
 			{
 				std::unique_lock<std::mutex> lock(mx);
-				cv.wait(lock, [this]() { return stopping || q.size() < 3; });
+				cv.wait(lock, [this]() { return stopping || live || q.size() < 3; });
 				if (stopping)
 					break;
 			}
@@ -150,6 +167,8 @@ private:
 				break;
 			count++;
 			std::lock_guard<std::mutex> lock(mx);
+			if (live && q.size() >= 2)
+				q.pop_front();
 			q.push_back(std::move(f));
 		}
 		if (count == 0)

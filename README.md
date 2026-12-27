@@ -6,7 +6,7 @@ The name comes from Greek mythology: Theia is the Titaness associated with sight
 
 Theia is an original implementation. The module set follows the functions found in open DIY video synthesizer designs (the LZX Industries Cadet series and Syntonie's modules), but it uses no LZX or Syntonie names, artwork or circuit files, and is not affiliated with either.
 
-**[Read the manual](docs/manual.md)** for every module and twenty-six example patches you can open in Rack.
+**[Read the manual](docs/manual.md)** for every module and thirty-three example patches you can open in Rack.
 
 ## Examples
 
@@ -25,6 +25,8 @@ A rotated shape from Rotate and Shapes used as the key in Keyer, over a Polar ra
 Store leaving trails behind a drifting circle, Counter staircase bars and a Grid bit pattern.
 
 ## How it works
+
+New to video synthesis? The manual starts with [Video synthesis in brief](docs/manual.md#video-synthesis-in-brief), [From hardware to Rack](docs/manual.md#from-hardware-to-rack) and [Working with other Rack modules](docs/manual.md#working-with-other-rack-modules).
 
 Rack's audio engine cannot run at video rates, so Theia does not push video down cables as samples. Every Theia module is a node in a shader graph. The Output module reads the cables between Theia modules, writes one GPU fragment shader for the whole patch and runs it once per video frame. Re-patching rebuilds the shader instantly.
 
@@ -46,6 +48,7 @@ Rack's module browser shows the modules in this order when the search box is emp
 |---|---|
 | [Sync](docs/manual.md#sync) | Format master (720p, 1080p, 1440p, 4K, NTSC, PAL, 4:3, square, vertical) and frame-locked CV outputs. Without one, the patch runs at 720p60. |
 | [Output](docs/manual.md#output) | RGB encoder, monitor, output window, fullscreen, sharing to other apps (Spout / Syphon), recording. Only R patched = monochrome. THRU jacks pass the finished picture (R, G, B and black-and-white) on for more processing and a second Output. |
+| [Monitor](docs/manual.md#monitor) | Waveform monitor and vectorscope on the panel, for setting levels and colours. |
 
 ### Generators (cyan)
 
@@ -66,6 +69,9 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Vector](docs/manual.md#vector) | Draws two audio, CV or video signals against each other (Lissajous figures). |
 | [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
 | [Source](docs/manual.md#source) | Still image, video file or audio file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Audio plays through its own left and right jacks. Video and audio need ffmpeg; video plays without its sound. |
+| [Clouds](docs/manual.md#clouds) | Moving clouds and cell patterns that a picture can bend. |
+| [Camera](docs/manual.md#camera) | Live picture from a webcam or capture card, through ffmpeg. |
+| [Receive](docs/manual.md#receive) | Live picture shared by another program through Syphon (Mac) or Spout (Windows). |
 
 ### Mixing and keying (purple)
 
@@ -82,6 +88,7 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Switcher](docs/manual.md#switcher) | Four RGB scenes, stepped by a clock or CV, with crossfade. |
 | [Wipe](docs/manual.md#wipe) | Moves between two colour pictures behind sixteen shapes, with borders, soft edges and a timed GO button. |
 | [Layers](docs/manual.md#layers) | Stacks four shapes in their own colours, front to back, over a background picture. |
+| [Blend](docs/manual.md#blend) | Fourteen blend modes for two colour pictures: multiply, screen, overlay, difference and more. |
 
 ### Shaping (orange)
 
@@ -96,6 +103,7 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Slices](docs/manual.md#slices) | Five adjacent soft keys from one signal. |
 | [Poster](docs/manual.md#poster) | Triple posterizer, 2 to 8 levels. |
 | [Bits](docs/manual.md#bits) | 3-bit digitizer with separate bit outputs, and the reverse. |
+| [Screen](docs/manual.md#screen) | Halftone dots, line screens and ordered dither. |
 
 ### Colour (pink)
 
@@ -105,6 +113,8 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Palette](docs/manual.md#palette) | Gradient colourizer: one signal through four colour stops, with shift and hard or smooth steps. |
 | [Component](docs/manual.md#component) | RGB to YPbPr and back. |
 | [Power](docs/manual.md#power) | Switches the picture on and off with a gate or trigger (cut, fade, line by line, scattered lines, old TV), with CV over each colour and monochrome. |
+| [Fringe](docs/manual.md#fringe) | Pulls red and blue apart, sideways or outwards from the centre. |
+| [Tube](docs/manual.md#tube) | The look of a picture tube: curved glass, scan lines, phosphor stripes, smear and dark corners. |
 
 ### Spatial and memory (green)
 
@@ -120,6 +130,9 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Feedback](docs/manual.md#feedback) | Previous frame with zoom, rotate, shift. |
 | [Delay](docs/manual.md#delay) | Frame delay up to 31 frames, with freeze. A video signal on the time input gives slit-scan. |
 | [Store](docs/manual.md#store) | Frame buffer: freeze, paint through a write key, trails, scroll and mosaic. Its outputs are one frame behind, so patching them back into its inputs is allowed. |
+| [Lens](docs/manual.md#lens) | Bulge, pinch, twirl, fisheye and wrap-around lenses for any picture. |
+| [Tiles](docs/manual.md#tiles) | Repeats any picture in a grid, with brickwork shift and mirrored tiles. |
+| [Glow](docs/manual.md#glow) | Soft light around the bright parts of the picture. |
 
 ### Digital logic (blue)
 

@@ -358,6 +358,10 @@ struct Renderer : PassHost {
 		int w = 0, h = 0;
 		bool building = false, bad = false;
 		Pass pass;
+		/** A scan result (Builder::scanned): one texel per sample and line, or per column and sample. */
+		bool scan = false;
+		std::function<float()> axis;
+		int steps = 96;
 	};
 	std::map<std::pair<int64_t, int>, PrePass> prePasses;
 	/** In drawing order: each one only needs those before it. */
@@ -495,7 +499,14 @@ struct Renderer : PassHost {
 
 	/** (Re)create a module's picture memory at the current size. */
 	void ensureBuffer(BufferTarget& t) {
-		if (t.tex[0] && t.w == w && t.h == h && t.hi == hi)
+		// a module may ask for a smaller memory than the picture
+		int bw = w, bh = h;
+		if (t.hist <= 0) {
+			t.module->bufferSize(bw, bh);
+			bw = clamp(bw, 1, w);
+			bh = clamp(bh, 1, h);
+		}
+		if (t.tex[0] && t.w == bw && t.h == bh && t.hi == hi)
 			return;
 		GLuint last = t.hist > 0 ? t.atlas : t.tex[t.cur];
 		int lastW = t.hist > 0 ? t.tw * HIST_COLS : t.w, lastH = t.hist > 0 ? t.th * HIST_ROWS : t.h;
@@ -534,7 +545,7 @@ struct Renderer : PassHost {
 		}
 		else {
 			for (int i = 0; i < 2; i++) {
-				makeTexture(t.tex[i], w, h, GL_REPEAT, hi);
+				makeTexture(t.tex[i], bw, bh, t.module->bufferRepeat() ? GL_REPEAT : GL_CLAMP_TO_EDGE, hi);
 				clearTexture(t.tex[i]);
 				if (t.module->bufferMipmaps()) {
 					glBindTexture(GL_TEXTURE_2D, t.tex[i]);
@@ -549,7 +560,7 @@ struct Renderer : PassHost {
 					}
 				}
 			}
-			carryOver(last, lastW, lastH, t.tex[0], w, h);
+			carryOver(last, lastW, lastH, t.tex[0], bw, bh);
 			if (last && t.module->bufferMipmaps()) {
 				glBindTexture(GL_TEXTURE_2D, t.tex[0]);
 				glGenerateMipmap(GL_TEXTURE_2D);
@@ -557,8 +568,8 @@ struct Renderer : PassHost {
 		}
 		if (last)
 			glDeleteTextures(1, &last);
-		t.w = w;
-		t.h = h;
+		t.w = bw;
+		t.h = bh;
 		t.hi = hi;
 		t.cur = 0;
 		t.module->bufferTex = t.tex[0];
@@ -613,6 +624,143 @@ struct Renderer : PassHost {
 		return "partOf(" + s + ", p)" + ch[channel];
 	}
 
+	std::string requestScan(Builder& b, TheiaModule* m, int slot, const std::function<std::string(Builder&)>& make, const std::function<float()>& axis) override {
+		if (!preOk || w <= 0)
+			return "";
+		auto key = std::make_pair(m->id, -1 - slot);
+		if (!prePasses.count(key)) {
+			PrePass& n = prePasses[key];
+			n.scan = true;
+			n.axis = axis;
+			n.steps = b.scanSteps;
+			n.pass.shelf = &shelf;
+			Builder pb;
+			pb.graph = b.graph;
+			pb.scanSteps = b.scanSteps;
+			pb.cvSlots = b.cvSlots;
+			pb.inProgress = b.inProgress;
+			pb.host = this;
+			std::string ax = pb.uni(axis);
+			std::string x = make(pb);
+			n.bad = !n.pass.build(pb.scanFragment(x, ax), pb, "scan");
+			b.cvSlots = pb.cvSlots;
+			b.modules.insert(pb.modules.begin(), pb.modules.end());
+			if (!n.bad)
+				preOrder.push_back(&n);
+		}
+		PrePass* pp = &prePasses[key];
+		if (pp->bad)
+			return "";
+		return b.sampler(string::f("scan%lld_%d", (long long) key.first, slot), [pp]() { return pp->tex; });
+	}
+
+	// ---- lines drawn as shapes (PassHost::polyline)
+	struct LineTarget {
+		GLuint tex = 0;
+		int w = 0, h = 0;
+	};
+	std::map<int64_t, LineTarget> lines;
+	GLuint lineProg = 0;
+
+	bool canPolyline() override {
+		return preOk;
+	}
+
+	const float* cvRow(TheiaModule* m, int inputId) override {
+		for (size_t i = 0; i < cvSlots.size(); i++) {
+			if (cvSlots[i].module == m && cvSlots[i].inputId == inputId && (i + 1) * CV_COLS <= cvData.size())
+				return &cvData[i * CV_COLS];
+		}
+		return NULL;
+	}
+
+	unsigned polyline(TheiaModule* m, const float* xy, int n, float radius) override {
+		if (!preOk || w <= 0 || !fbo)
+			return 0;
+		if (!lineProg) {
+			std::string log;
+			lineProg = linkProgram(
+				"#version 120\nuniform vec2 uScale;\nvarying vec2 vQ;\nvarying vec4 vSeg;\n"
+				"void main() {\n  vQ = gl_Vertex.xy;\n  vSeg = gl_MultiTexCoord0;\n  gl_Position = vec4(gl_Vertex.xy * uScale, 0.0, 1.0);\n}\n",
+				"#version 120\nvarying vec2 vQ;\nvarying vec4 vSeg;\n"
+				"void main() {\n  vec2 va = vQ - vSeg.xy, vb = vSeg.zw - vSeg.xy;\n"
+				"  float vh = clamp(dot(va, vb) / max(dot(vb, vb), 0.0000001), 0.0, 1.0);\n"
+				"  gl_FragColor = vec4(min(length(va - vb * vh), 1.0));\n}\n", log);
+			if (!lineProg) {
+				WARN("Theia: line shader failed to build:\n%s", log.c_str());
+				preOk = false;
+				compiled = false;
+				return 0;
+			}
+		}
+		LineTarget& t = lines[m->id];
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		if (!t.tex || t.w != w || t.h != h) {
+			if (t.tex)
+				glDeleteTextures(1, &t.tex);
+			glActiveTexture(GL_TEXTURE0);
+			makeTexture(t.tex, w, h, GL_CLAMP_TO_EDGE, true);
+			t.w = w;
+			t.h = h;
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+				WARN("Theia: cannot draw lines into textures on this graphics driver");
+				preOk = false;
+				compiled = false;
+				return 0;
+			}
+		}
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
+		glViewport(0, 0, w, h);
+		// far from the line everywhere, then each piece of the line brings its surroundings nearer
+		glClearColor(1.f, 1.f, 1.f, 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glUseProgram(lineProg);
+		glUniform2f(glGetUniformLocation(lineProg, "uScale"), 2.f * h / w, 2.f);
+		glEnable(GL_BLEND);
+		glBlendEquation(GL_MIN);
+		glBegin(GL_QUADS);
+		for (int i = 0; i + 1 < n; i++) {
+			float ax = xy[2 * i], ay = xy[2 * i + 1], bx = xy[2 * i + 2], by = xy[2 * i + 3];
+			if (!std::isfinite(ax + ay + bx + by))
+				continue;
+			float dx = bx - ax, dy = by - ay, len = std::sqrt(dx * dx + dy * dy);
+			if (len > 1e-6f) {
+				dx *= radius / len;
+				dy *= radius / len;
+			}
+			else {
+				dx = radius;
+				dy = 0.f;
+			}
+			glMultiTexCoord4f(GL_TEXTURE0, ax, ay, bx, by);
+			glVertex2f(ax - dx + dy, ay - dy - dx);
+			glVertex2f(bx + dx + dy, by + dy - dx);
+			glVertex2f(bx + dx - dy, by + dy + dx);
+			glVertex2f(ax - dx - dy, ay - dy + dx);
+		}
+		glEnd();
+		glBlendEquation(GL_FUNC_ADD);
+		glDisable(GL_BLEND);
+		return t.tex;
+	}
+
+	void dropLines(bool all) {
+		for (auto it = lines.begin(); it != lines.end();) {
+			bool used = false;
+			for (TheiaModule* m : modules)
+				used = used || m->id == it->first;
+			if (all || !used) {
+				if (it->second.tex)
+					glDeleteTextures(1, &it->second.tex);
+				it = lines.erase(it);
+			}
+			else {
+				++it;
+			}
+		}
+	}
+
 	void dropPrePasses() {
 		for (auto& kv : prePasses) {
 			kv.second.pass.destroy();
@@ -626,6 +774,33 @@ struct Renderer : PassHost {
 	void drawPrePasses(GLuint prevTex) {
 		for (PrePass* pp : preOrder) {
 			glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+			if (pp->scan) {
+				bool columns = pp->axis() > 0.5f;
+				int tw = columns ? w : pp->steps + 1, th = columns ? pp->steps + 1 : h;
+				if (!pp->tex || pp->w != tw || pp->h != th) {
+					if (pp->tex)
+						glDeleteTextures(1, &pp->tex);
+					glActiveTexture(GL_TEXTURE0);
+					makeTexture(pp->tex, tw, th, GL_REPEAT, true);
+					// every pixel reads exactly one texel: these are counts and bits, which must not be mixed
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+					pp->w = tw;
+					pp->h = th;
+					glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pp->tex, 0);
+					if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+						WARN("Theia: cannot draw parts of the patch into textures on this graphics driver");
+						preOk = false;
+						compiled = false;
+						return;
+					}
+				}
+				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pp->tex, 0);
+				glViewport(0, 0, tw, th);
+				bindPass(pp->pass, prevTex);
+				drawQuad(1.f, 1.f);
+				continue;
+			}
 			if (!pp->tex || pp->w != w || pp->h != h) {
 				if (pp->tex)
 					glDeleteTextures(1, &pp->tex);
@@ -714,6 +889,11 @@ struct Renderer : PassHost {
 			}
 		}
 
+		// Modules that only watch (Monitor) run even with nothing patched to their outputs.
+		for (TheiaModule* m : graph.theiaModules) {
+			if (m->isSink() && !m->isBypassed())
+				used.insert(m);
+		}
 		// One more shader per module that keeps its own picture memory. Building one can pull in
 		// further modules, so repeat until nothing new turns up.
 		std::set<TheiaModule*> done;
@@ -764,6 +944,7 @@ struct Renderer : PassHost {
 			}
 		}
 		modules.assign(used.begin(), used.end());
+		dropLines(false);
 
 		// Tell each module which inputs carry video (so they are not read as CV)...
 		std::map<int64_t, uint32_t> vmask;
@@ -900,10 +1081,9 @@ struct Renderer : PassHost {
 		GLStateGuard guard;
 		bool dirty = false;
 		bool wantHi = module->precision == 1 && floatOk;
-		if (fmt.w != w || fmt.h != h || !fbo || wantHi != hi) {
+		bool resized = fmt.w != w || fmt.h != h || !fbo || wantHi != hi;
+		if (resized) {
 			ensureTargets(fmt.w, fmt.h);
-			for (auto& kv : buffers)
-				ensureBuffer(kv.second);
 			dirty = true;
 		}
 		fps = fmt.fps;
@@ -913,6 +1093,13 @@ struct Renderer : PassHost {
 			sig = graph.signature;
 			compiled = true;
 			dirty = true;
+		}
+		if (resized) {
+			// only now: a module deleted in the same moment still had its picture memory listed until compile()
+			for (auto& kv : buffers) {
+				if (kv.second.live)
+					ensureBuffer(kv.second);
+			}
 		}
 		double sr = APP->engine->getSampleRate();
 		int64_t ef = engineNow(live);
@@ -944,11 +1131,7 @@ struct Renderer : PassHost {
 			info.match = true;
 			info.tempo = 60.0 / fps;
 		}
-		for (TheiaModule* m : modules)
-			m->frame(info);
-		uploadCv(sr, vfAbs, info.match);
-
-		int next = cur ^ 1;
+		info.host = this;
 		glDisable(GL_BLEND);
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_STENCIL_TEST);
@@ -956,6 +1139,12 @@ struct Renderer : PassHost {
 		glDisable(GL_CULL_FACE);
 		glDisable(GL_ALPHA_TEST);
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		// the voltages first: some modules look at them in frame()
+		uploadCv(sr, vfAbs, info.match);
+		for (TheiaModule* m : modules)
+			m->frame(info);
+
+		int next = cur ^ 1;
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[next], 0);
 		glViewport(0, 0, w, h);
@@ -996,7 +1185,7 @@ struct Renderer : PassHost {
 				int bn = t.cur ^ 1;
 				glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex[bn], 0);
-				glViewport(0, 0, w, h);
+				glViewport(0, 0, t.w, t.h);
 				bindPass(t.pass, tex[cur]);
 				drawQuad(1.f, 1.f);
 				if (t.module->bufferMipmaps()) {
@@ -1015,6 +1204,142 @@ struct Renderer : PassHost {
 		cur = next;
 		module->frameTex = tex[cur];
 		glFlush();
+		return true;
+	}
+
+	// ---- recording. A frame leaves the graphics card two frames after it was drawn: by then it is ready, so
+	// nothing has to wait for it. The card also puts it into the form the encoder wants.
+	struct Grab {
+		GLuint pbo = 0;
+		size_t bytes = 0;
+		int repeat = 0;
+		bool pending = false;
+	};
+	Grab grabs[2];
+	int grabAt = 0;
+	GLuint grabProg[2] = {0, 0}, grabTex = 0;
+	int grabW = 0, grabH = 0;
+
+	/** Gets ready to hand out frames as planar YUV 4:2:0 (`yuv`) or BGRA. False if this graphics driver cannot. */
+	bool grabPrepare(bool yuv) {
+		GLStateGuard guard;
+		grabDrop();
+		if (w <= 0 || !fbo || (yuv && (w % 8 || h % 4)))
+			return false;
+		if (!grabProg[yuv]) {
+			std::string log;
+			// BGRA: the picture as it is, top row first
+			const char* plain =
+				"#version 120\nuniform sampler2D uTex;\nvarying vec2 vUv;\n"
+				"void main() {\n  gl_FragColor = clamp(texture2D(uTex, vec2(vUv.x, 1.0 - vUv.y)), 0.0, 1.0);\n}\n";
+			// YUV: the three planes one after the other as the bytes of an image a quarter as wide and one and a
+			// half times as high. Each of its pixels holds four bytes in a row. BT.709, video levels.
+			const char* planes =
+				"#version 120\nuniform sampler2D uTex;\nuniform vec2 uSize;\n"
+				"const vec3 kY = vec3(0.2126, 0.7152, 0.0722);\n"
+				"float lum(float x, float y) {\n"
+				"  vec3 c = clamp(texture2D(uTex, vec2((x + 0.5) / uSize.x, 1.0 - (y + 0.5) / uSize.y)).rgb, 0.0, 1.0);\n"
+				"  return (16.0 + 219.0 * dot(c, kY)) / 255.0;\n}\n"
+				// one read between four pixels gives their average
+				"float chroma(float x, float y, bool red) {\n"
+				"  vec3 c = clamp(texture2D(uTex, vec2((2.0 * x + 1.0) / uSize.x, 1.0 - (2.0 * y + 1.0) / uSize.y)).rgb, 0.0, 1.0);\n"
+				"  float l = dot(c, kY);\n"
+				"  return (128.0 + 224.0 * (red ? (c.r - l) / 1.5748 : (c.b - l) / 1.8556)) / 255.0;\n}\n"
+				"void main() {\n  float col = floor(gl_FragCoord.x), row = floor(gl_FragCoord.y);\n  vec4 o;\n"
+				"  if (row < uSize.y) {\n    float x = 4.0 * col;\n"
+				"    o = vec4(lum(x, row), lum(x + 1.0, row), lum(x + 2.0, row), lum(x + 3.0, row));\n  }\n"
+				"  else {\n    float r = row - uSize.y, quarter = 0.25 * uSize.y, across = 0.125 * uSize.x;\n"
+				"    bool red = r >= quarter;\n    if (red) r -= quarter;\n"
+				// a row here holds two rows of the half-size plane
+				"    float y = 2.0 * r + step(across, col), x = 4.0 * mod(col, across);\n"
+				"    o = vec4(chroma(x, y, red), chroma(x + 1.0, y, red), chroma(x + 2.0, y, red), chroma(x + 3.0, y, red));\n  }\n"
+				// read back as blue, green, red, alpha
+				"  gl_FragColor = o.zyxw;\n}\n";
+			grabProg[yuv] = linkProgram(VERTEX_SHADER, yuv ? planes : plain, log);
+			if (!grabProg[yuv]) {
+				WARN("Theia: recording shader failed to build:\n%s", log.c_str());
+				return false;
+			}
+		}
+		grabW = yuv ? w / 4 : w;
+		grabH = yuv ? h + h / 2 : h;
+		glActiveTexture(GL_TEXTURE0);
+		makeTexture(grabTex, grabW, grabH, GL_CLAMP_TO_EDGE, false);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, grabTex, 0);
+		bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[cur], 0);
+		if (!ok) {
+			grabDrop();
+			return false;
+		}
+		grabYuv = yuv;
+		return true;
+	}
+	bool grabYuv = false;
+
+	void grabDrop() {
+		if (grabTex)
+			glDeleteTextures(1, &grabTex);
+		grabTex = 0;
+		for (Grab& g : grabs) {
+			if (g.pbo)
+				glDeleteBuffers(1, &g.pbo);
+			g = Grab();
+		}
+		grabAt = 0;
+	}
+
+	/** Sends the current picture on its way. It comes out of the second grabTake() from now. */
+	void grabStart(int repeat) {
+		if (!grabTex)
+			return;
+		GLStateGuard guard;
+		glDisable(GL_BLEND);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_STENCIL_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glDisable(GL_CULL_FACE);
+		glDisable(GL_ALPHA_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, grabTex, 0);
+		glViewport(0, 0, grabW, grabH);
+		GLuint prog = grabProg[grabYuv];
+		glUseProgram(prog);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, tex[cur]);
+		glUniform1i(glGetUniformLocation(prog, "uTex"), 0);
+		glUniform2f(glGetUniformLocation(prog, "uSize"), (float) w, (float) h);
+		drawQuad(1.f, 1.f);
+		Grab& g = grabs[grabAt];
+		size_t bytes = (size_t) grabW * grabH * 4;
+		if (!g.pbo)
+			glGenBuffers(1, &g.pbo);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, g.pbo);
+		// new storage each time, so that the card never waits for an old read to finish
+		glBufferData(GL_PIXEL_PACK_BUFFER, bytes, NULL, GL_STREAM_READ);
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+		glReadPixels(0, 0, grabW, grabH, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, NULL);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[cur], 0);
+		g.bytes = bytes;
+		g.repeat = repeat;
+		g.pending = true;
+		grabAt ^= 1;
+	}
+
+	/** The oldest picture still on its way, if there is one in the slot that grabStart() fills next. `out` must hold its bytes. */
+	bool grabTake(std::vector<uint8_t>& out, int& repeat) {
+		Grab& g = grabs[grabAt];
+		if (!g.pending || out.size() != g.bytes)
+			return false;
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, g.pbo);
+		glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, g.bytes, out.data());
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		g.pending = false;
+		repeat = g.repeat;
 		return true;
 	}
 
@@ -1041,6 +1366,16 @@ struct Renderer : PassHost {
 		}
 		buffers.clear();
 		dropPrePasses();
+		dropLines(true);
+		grabDrop();
+		for (GLuint& g : grabProg) {
+			if (g)
+				glDeleteProgram(g);
+			g = 0;
+		}
+		if (lineProg)
+			glDeleteProgram(lineProg);
+		lineProg = 0;
 		shelf.trim(0);
 		for (ProbeFetch& f : fetches) {
 			if (f.pbo)
@@ -1369,7 +1704,10 @@ struct TheiaDisplay : widget::Widget {
 		if (wantRec && !recActive) {
 			std::string ff = Recorder::findFfmpeg(module->ffmpegPath);
 			std::string dir = module->recordDir.empty() ? Recorder::defaultDir() : module->recordDir;
-			if (rec.start(ff, dir, module->codec, r.w, r.h, r.fps, APP->engine->getSampleRate(), &module->audioRing, &module->audioOn)) {
+			// the graphics card hands over the frames as the encoder wants them, if it can
+			bool yuv = Recorder::wantsYuv(module->codec, r.w, r.h) && r.grabPrepare(true);
+			recGrab = yuv || r.grabPrepare(false);
+			if (rec.start(ff, dir, module->codec, r.w, r.h, r.fps, APP->engine->getSampleRate(), &module->audioRing, &module->audioOn, yuv)) {
 				recActive = true;
 				recFirst = true;
 				recW = r.w;
@@ -1385,16 +1723,51 @@ struct TheiaDisplay : widget::Widget {
 		}
 		else if (recActive && (!wantRec || rec.failed.load() || r.w != recW || r.h != recH || r.fps != recFps)) {
 			exactEnd();
+			// the last frames are still on their way
+			recTake();
+			r.grabAt ^= 1;
+			recTake();
+			r.grabDrop();
 			rec.stop();
 			recActive = false;
 			module->params[TheiaOutput::REC_PARAM].setValue(0.f);
 		}
 		if (recActive && newFrame && (r.advance > 0 || recFirst)) {
-			r.readPixels(pixels);
-			rec.pushFrame(pixels.data(), pixels.size(), recFirst ? 1 : std::min(r.advance, 60));
+			int repeat = recFirst ? 1 : std::min(r.advance, 60);
+			if (recGrab) {
+				recTake();
+				r.grabStart(repeat);
+			}
+			else {
+				// a driver that cannot do the above: wait for the picture and turn it over here
+				r.readPixels(pixels);
+				std::vector<uint8_t> f = rec.takeBuffer();
+				for (int y = 0; y < r.h && f.size() == (size_t) r.w * r.h * 4; y++) {
+					const uint8_t* s = &pixels[(size_t) (r.h - 1 - y) * r.w * 3];
+					uint8_t* d = &f[(size_t) y * r.w * 4];
+					for (int x = 0; x < r.w; x++, s += 3, d += 4) {
+						d[0] = s[2];
+						d[1] = s[1];
+						d[2] = s[0];
+						d[3] = 255;
+					}
+				}
+				rec.pushFrame(std::move(f), repeat);
+			}
 			recFirst = false;
 		}
 	}
+
+	/** Passes a frame that has arrived from the graphics card on to the recorder. */
+	void recTake() {
+		std::vector<uint8_t> f = rec.takeBuffer();
+		int repeat = 1;
+		if (r.grabTake(f, repeat))
+			rec.pushFrame(std::move(f), repeat);
+		else
+			rec.giveBack(std::move(f));
+	}
+	bool recGrab = false;
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer != 1)
