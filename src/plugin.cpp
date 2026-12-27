@@ -27,7 +27,6 @@ void init(Plugin* p) {
 	p->addModel(modelTitles);
 	p->addModel(modelImage);
 	p->addModel(modelClouds);
-	p->addModel(modelCamera);
 	p->addModel(modelReceive);
 
 	// Mixing and keying

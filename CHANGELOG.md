@@ -4,9 +4,8 @@
 
 Saved patches from earlier versions open and look the same, apart from the small differences noted below.
 
-- Eleven new modules:
-  - Camera: a live picture from a webcam or capture card.
-  - Receive: a live picture from another program, through Syphon on a Mac or Spout on Windows.
+- Ten new modules:
+  - Receive: a live picture from another program, such as a camera app, through Syphon on a Mac or Spout on Windows.
   - Clouds: moving clouds and cell patterns.
   - Lens: bulge, pinch, twirl, fisheye and wrap-around.
   - Tiles: repeats a picture in a grid.

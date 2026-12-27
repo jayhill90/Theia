@@ -73,6 +73,5 @@ extern Model* modelScreen;
 extern Model* modelClouds;
 extern Model* modelGlow;
 extern Model* modelTube;
-extern Model* modelCamera;
 extern Model* modelReceive;
 extern Model* modelMonitor;

@@ -185,15 +185,6 @@
       ]
     },
     {
-      "slug": "Camera",
-      "name": "Camera",
-      "description": "Generators: Live picture from a webcam or capture card, through ffmpeg",
-      "tags": [
-        "Visual",
-        "External"
-      ]
-    },
-    {
       "slug": "Receive",
       "name": "Receive",
       "description": "Generators: Live picture shared by another program through Syphon (Mac) or Spout (Windows)",

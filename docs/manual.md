@@ -9,7 +9,7 @@ Theia is a set of video synthesis modules for VCV Rack 2. This manual explains t
 - [Working with other Rack modules](#working-with-other-rack-modules)
 - [Modules](#modules)
   - System: [Sync](#sync), [Output](#output), [Monitor](#monitor)
-  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Drift](#drift), [Polar](#polar), [Shapes](#shapes), [Color](#color), [Noise](#noise), [Grid](#grid), [Pattern](#pattern), [Trace](#trace), [Vector](#vector), [Titles](#titles), [Source](#source), [Clouds](#clouds), [Camera](#camera), [Receive](#receive)
+  - Generators: [Ramps](#ramps), [VCO](#vco), [Dual VCO](#dual-vco), [Quad](#quad), [Drift](#drift), [Polar](#polar), [Shapes](#shapes), [Color](#color), [Noise](#noise), [Grid](#grid), [Pattern](#pattern), [Trace](#trace), [Vector](#vector), [Titles](#titles), [Source](#source), [Clouds](#clouds), [Receive](#receive)
   - Mixing and keying: [Fader](#fader), [Proc](#proc), [Sum](#sum), [Combine](#combine), [Multiply](#multiply), [Matrix](#matrix), [Key](#key), [Keyer](#keyer), [Switcher](#switcher), [Wipe](#wipe), [Layers](#layers), [Blend](#blend)
   - Shaping: [Scale](#scale), [Curves](#curves), [Folds](#folds), [Rectify](#rectify), [Nonlinear](#nonlinear), [Compare](#compare), [Slices](#slices), [Poster](#poster), [Bits](#bits), [Screen](#screen)
   - Colour: [Proc Amp](#proc-amp), [Palette](#palette), [Component](#component), [Power](#power), [Fringe](#fringe), [Tube](#tube)
@@ -66,7 +66,7 @@ You see a little fewer bars than there are cycles, because part of every line an
 | Filters | Soften, Edges, Bent |
 | Camera pointed at the monitor | Feedback |
 | Frame buffer | Store, Delay |
-| Video input | Source, Camera, Receive |
+| Video input | Source, Receive |
 | Waveform monitor, vectorscope | Monitor |
 
 ## From hardware to Rack
@@ -637,28 +637,6 @@ Tips
 - Patch one Clouds into the X and Y of another for swirling, liquid shapes.
 - CLOUD into Warp's X WARP and Y WARP makes any picture wobble like a reflection in water.
 - CLOUD costs about as much GPU time as two or three ordinary modules. CELLS and WALLS cost a little less.
-
-<br clear="right">
-
-#### Camera
-
-<img src="modules/Camera.png" alt="Camera panel" height="380" align="right">
-
-A live picture from a webcam or a capture card. It uses ffmpeg, like recording and the Image module's video playback.
-
-Controls
-- **FIT / FILL**: FILL covers the whole picture and cuts off what does not fit. FIT shows all of the camera's picture, with black bars.
-- **MIRROR**: swaps left and right, as in a mirror.
-- **Right-click menu > Camera**: the cameras ffmpeg can find. **Start the camera again** helps after one was unplugged. **Upside down** turns the picture over.
-
-Outputs
-- **R, G, B**; **B+W**: brightness.
-
-Tips
-- The readout shows the camera's name, or what went wrong.
-- On a Mac, the system decides whether Rack may use the camera. If the readout says there is no picture, Rack has probably not been given permission, and the Receive module with a Syphon camera app is the way round it.
-- The picture is at most 1280x720 and arrives a few frames late, as with any webcam.
-- Capture cards for cameras and video mixers show up in the list as cameras.
 
 <br clear="right">
 
@@ -2477,7 +2455,7 @@ Receive takes a picture from another program, Screen draws it as lines that swel
 
 Things to try
 - Start a program that sends through Syphon (Mac) or Spout (Windows), then pick it under Sender in Receive's right-click menu.
-- Replace Receive with Camera for a webcam.
+- Send a webcam from a camera app that shares through Syphon or Spout.
 - Put Keyer after Receive to lay the live picture over a pattern.
 
 ## If something looks wrong

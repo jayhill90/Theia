@@ -70,7 +70,6 @@ Rack's module browser shows the modules in this order when the search box is emp
 | [Titles](docs/manual.md#titles) | Text as a key signal, with position and size control. |
 | [Source](docs/manual.md#source) | Still image, video file or audio file (right-click to load), with playback rate, loop or play-once, restart trigger and end output. Audio plays through its own left and right jacks. Video and audio need ffmpeg; video plays without its sound. |
 | [Clouds](docs/manual.md#clouds) | Moving clouds and cell patterns that a picture can bend. |
-| [Camera](docs/manual.md#camera) | Live picture from a webcam or capture card, through ffmpeg. |
 | [Receive](docs/manual.md#receive) | Live picture shared by another program through Syphon (Mac) or Spout (Windows). |
 
 ### Mixing and keying (purple)
