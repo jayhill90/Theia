@@ -151,6 +151,7 @@ Theia's inputs take voltages from any Rack module, and several Theia modules put
 | A pitch voltage | V/OCT on VCO or Quad | Each octave doubles the bars, so a keyboard plays patterns |
 | An audio oscillator | Any picture input, IN on Trace, X and Y on Vector | Horizontal bars, a waveform, or a Lissajous figure |
 | A whole mix | AUDIO on Spectrum or Hits | Five envelopes, one per frequency band, or a trigger for each kick, snare and hat |
+| A clock module's RUN output, or the start and stop outputs of MIDI to CV | START and STOP on Output | The recording starts and stops with your clock or your DAW |
 | A MIDI controller | Rack's MIDI-Map module, mapped to any Theia knob or switch | Hands-on control |
 
 **Getting the level right.** If a voltage does too much at a CV jack, put an attenuator or a VCA before it. For a picture input, Scale converts -5 to 5 V and 0 to 10 V signals to the 0 to 5 V that Theia expects.
@@ -214,6 +215,8 @@ Controls
 - **FULLSCREEN**: fills the display chosen in the right-click menu. F or Esc in the output window toggles it.
 - **Keep output window on top** (right-click menu, or T in the output window): the window stays in front of Rack while you patch. Each Output has its own setting, saved with the patch.
 - **RECORD**: records to a video file. The status line under the screen shows the time and the saved file name.
+- **START, STOP** (the jacks either side of RECORD): start and stop the recording from a trigger, so that a clock or a MIDI transport can run it. They press the RECORD button for you: its light and the status line follow. With only START patched, each trigger starts the recording or stops it, which suits the RUN output of a clock module. With STOP patched as well, START only starts and STOP only stops, which suits the start and stop outputs of Rack's MIDI to CV module. A jack fires when its voltage rises past about 1 V.
+- **Right-click menu > START jack**: Trigger (the default) or Gate. Set to Gate, Output records for as long as the voltage at START is high, for a run gate or a sequencer's gate. A gate that is already high when you patch it or open the patch does not start a recording: it has to rise first.
 - **SHARE**: sends the picture to other apps on the same computer, using Spout on Windows and Syphon on Mac. The sender is called Theia.
 - **Right-click menu**: fullscreen display, keep on top, VSync, codec, recordings folder, ffmpeg location, and the options below.
 - **Codec**: H.264, ProRes, or H.264 made by the graphics card. The graphics card encoder keeps up better at 1440p and 4K. It needs an ffmpeg that supports it (VideoToolbox on Mac; NVIDIA, AMD or Intel on Windows; NVIDIA or Intel on Linux). If none works, Theia uses the processor instead and says so when the file is saved.
@@ -225,6 +228,7 @@ Controls
 Inputs
 - **R, G, B**: red, green and blue. With only R patched the picture is monochrome.
 - **AUD L, AUD R**: audio to include in recordings.
+- **START, STOP**: triggers that start and stop the recording. See the controls above.
 
 Outputs
 - **THRU OUT R, G, B**: the finished picture's three channels, for processing it further and sending the result to a second Output.

@@ -20,7 +20,7 @@ void theiaShareDestroy(void* server);
 
 struct TheiaOutput : TheiaModule {
 	enum ParamId { WINDOW_PARAM, FULL_PARAM, REC_PARAM, SYPHON_PARAM, PARAMS_LEN };
-	enum InputId { R_INPUT, G_INPUT, B_INPUT, L_INPUT, RIGHT_INPUT, INPUTS_LEN };
+	enum InputId { R_INPUT, G_INPUT, B_INPUT, L_INPUT, RIGHT_INPUT, START_INPUT, STOP_INPUT, INPUTS_LEN };
 	enum OutputId { R_OUTPUT, G_OUTPUT, B_OUTPUT, Y_OUTPUT, OUTPUTS_LEN };
 	enum LightId { WINDOW_LIGHT, FULL_LIGHT, REC_LIGHT, SYPHON_LIGHT, LIGHTS_LEN };
 
@@ -43,6 +43,10 @@ struct TheiaOutput : TheiaModule {
 	int logicDetail = 0;
 	/** Record every frame in order, driving the engine one video frame at a time. */
 	bool exactRec = false;
+	/** The START jack: false = a trigger starts recording (and stops it, if nothing is patched to STOP); true = records while the voltage is high. */
+	bool startIsGate = false;
+	dsp::SchmittTrigger startTrigger, stopTrigger;
+	bool startHigh = false;
 
 	TheiaOutput() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -55,6 +59,8 @@ struct TheiaOutput : TheiaModule {
 		configInput(B_INPUT, "Blue");
 		configInput(L_INPUT, "Audio left (recorded)");
 		configInput(RIGHT_INPUT, "Audio right (recorded)");
+		configInput(START_INPUT, "Start recording (trigger; also stops it when nothing is patched to STOP)");
+		configInput(STOP_INPUT, "Stop recording (trigger)");
 		configOutput(R_OUTPUT, "Red of this picture, for further processing");
 		configOutput(G_OUTPUT, "Green of this picture, for further processing");
 		configOutput(B_OUTPUT, "Blue of this picture, for further processing");
@@ -106,6 +112,28 @@ struct TheiaOutput : TheiaModule {
 			f.samples[1] = inputs[RIGHT_INPUT].isConnected() ? inputs[RIGHT_INPUT].getVoltage() * 0.1f : f.samples[0];
 			audioRing.push(f);
 		}
+		// Recording from a clock's RUN output, a MIDI start and stop, or any gate. The display starts and stops
+		// the recorder when it sees the button change, so this only has to press the button.
+		if (inputs[START_INPUT].isConnected()) {
+			bool rose = startTrigger.process(inputs[START_INPUT].getVoltage(), 0.1f, 1.f);
+			bool high = startTrigger.isHigh();
+			if (startIsGate) {
+				if (rose)
+					params[REC_PARAM].setValue(1.f);
+				else if (startHigh && !high)
+					params[REC_PARAM].setValue(0.f);
+			}
+			else if (rose) {
+				bool toggles = !inputs[STOP_INPUT].isConnected();
+				params[REC_PARAM].setValue((toggles && params[REC_PARAM].getValue() > 0.5f) ? 0.f : 1.f);
+			}
+			startHigh = high;
+		}
+		else {
+			startHigh = false;
+		}
+		if (inputs[STOP_INPUT].isConnected() && stopTrigger.process(inputs[STOP_INPUT].getVoltage(), 0.1f, 1.f))
+			params[REC_PARAM].setValue(0.f);
 		lights[WINDOW_LIGHT].setBrightness(params[WINDOW_PARAM].getValue());
 		lights[FULL_LIGHT].setBrightness(params[FULL_PARAM].getValue());
 		lights[REC_LIGHT].setBrightness(params[REC_PARAM].getValue());
@@ -129,6 +157,7 @@ struct TheiaOutput : TheiaModule {
 		json_object_set_new(rootJ, "precision", json_integer(precision));
 		json_object_set_new(rootJ, "logicDetail", json_integer(logicDetail));
 		json_object_set_new(rootJ, "exactRec", json_boolean(exactRec));
+		json_object_set_new(rootJ, "startIsGate", json_boolean(startIsGate));
 		return rootJ;
 	}
 
@@ -152,6 +181,8 @@ struct TheiaOutput : TheiaModule {
 			logicDetail = clamp((int) json_integer_value(j), 0, 2);
 		if ((j = json_object_get(rootJ, "exactRec")))
 			exactRec = json_boolean_value(j);
+		if ((j = json_object_get(rootJ, "startIsGate")))
+			startIsGate = json_boolean_value(j);
 	}
 };
 
@@ -1842,6 +1873,9 @@ struct OutputWidget : TheiaWidget {
 		latch<WhiteLight>(col(1, 4), 85.f, TheiaOutput::FULL_PARAM, TheiaOutput::FULL_LIGHT, "FULLSCREEN");
 		latch<RedLight>(col(2, 4), 85.f, TheiaOutput::REC_PARAM, TheiaOutput::REC_LIGHT, "RECORD");
 		latch<GreenLight>(col(3, 4), 85.f, TheiaOutput::SYPHON_PARAM, TheiaOutput::SYPHON_LIGHT, "SHARE");
+		// The two jacks that press RECORD sit either side of it, in the gaps, so that the buttons stay where they were.
+		in((col(1, 4) + col(2, 4)) / 2, 85.f, TheiaOutput::START_INPUT, "START");
+		in((col(2, 4) + col(3, 4)) / 2, 85.f, TheiaOutput::STOP_INPUT, "STOP");
 		divider(94.f);
 		const float by = 108.5f;
 		in(col(0, 9), by, TheiaOutput::R_INPUT, "R");
@@ -1893,6 +1927,9 @@ struct OutputWidget : TheiaWidget {
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuLabel("Recording"));
 		menu->addChild(createBoolPtrMenuItem("Frame-exact (no dropped frames; may run slow, no sound while recording)", "", &m->exactRec));
+		menu->addChild(createIndexSubmenuItem("START jack", {"Trigger: starts (and stops, with nothing in STOP)", "Gate: records while it is high"},
+			[m]() { return (size_t) m->startIsGate; },
+			[m](size_t i) { m->startIsGate = i == 1; }));
 		menu->addChild(createIndexSubmenuItem("Codec", {"H.264 (.mp4)", "ProRes 422 HQ (.mov)", "H.264, graphics card encoder (.mp4)"},
 			[m]() { return (size_t) m->codec; },
 			[m](size_t i) { m->codec = (int) i; }));

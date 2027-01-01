@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.11
+
+Saved patches open as before. Nothing on the Output panel has moved.
+
+- Output: new START and STOP jacks, either side of the RECORD button, start and stop the recording from a trigger. With only START patched, each trigger starts or stops it, as the RUN output of a clock module expects. With STOP patched too, START only starts and STOP only stops, for the start and stop outputs of MIDI to CV. Right-click > START jack > Gate records for as long as the voltage is high.
+
 ## 2.3.10
 
 Saved patches from earlier versions open and look the same, apart from the small differences noted below.
